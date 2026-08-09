@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { STORE_INFO } from '../data/mockData';
 import { MessageCircle, MapPin, Truck, Package, Facebook, Instagram, PhoneCall } from 'lucide-react';
+import { StoreLogo } from './StoreLogo';
 
 interface StoreFooterProps {
   onOpenTracker: () => void;
@@ -113,21 +114,9 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenTracker }) => {
           </div>
         </div>
 
-        {/* Circular Gold Badge Logo ("INDEXES STORE") */}
+        {/* Circular Gold Badge Store Logo ("INDEXES STORE") */}
         <div className="shrink-0 flex justify-center">
-          <div className="w-36 h-36 sm:w-40 sm:h-40 rounded-full border border-[#FFB800]/70 flex items-center justify-center bg-transparent p-1.5 shadow-[0_0_20px_rgba(255,184,0,0.15)]">
-            <div className="w-full h-full rounded-full border-2 border-dashed border-[#FFB800]/80 flex flex-col items-center justify-center text-center p-2">
-              <Package className="w-7 h-7 text-[#FFB800] mb-0.5" />
-              <h4 className="text-white font-black text-[18px] sm:text-[20px] leading-tight tracking-wider">
-                INDEXES
-                <br />
-                STORE
-              </h4>
-              <p className="text-[#FFB800] text-[8px] font-bold tracking-widest mt-0.5">
-                PREMIUM QUALITY
-              </p>
-            </div>
-          </div>
+          <StoreLogo variant="full" className="p-4 bg-[var(--color-surface-2)]/60 border border-[var(--color-border-default)] rounded-3xl shadow-xl backdrop-blur-md" />
         </div>
 
       </div>

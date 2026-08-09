@@ -8,11 +8,13 @@ import { Sparkles, ChevronLeft, Maximize2, Minimize2, Orbit, ArrowUpRight } from
 interface HeroCarouselProps {
   onSelectCategory: (categoryId: string) => void;
   onSelectProduct: (product: Product) => void;
+  onOpenDeconstruction?: () => void;
 }
 
 export const HeroCarousel: React.FC<HeroCarouselProps> = ({
   onSelectCategory,
   onSelectProduct,
+  onOpenDeconstruction,
 }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -50,15 +52,27 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
               transition={{ duration: 0.25 }}
               className="relative z-10 flex flex-col justify-between min-h-[220px] sm:min-h-[260px]"
             >
-              {/* Top Badges Row: Left "تصفح 3D", Right "عروض حصرية 50%" */}
+              {/* Top Badges Row: Left "تصفح 3D" & "تفكيك سينمائي 3D", Right "عروض حصرية 50%" */}
               <div className="flex items-center justify-between w-full mb-2">
-                <button
-                  onClick={() => setIsExpanded(true)}
-                  className="bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border border-[var(--color-border-default)] text-[var(--color-text-primary)] text-[10px] sm:text-xs font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5 transition-all cursor-pointer group/btn"
-                >
-                  <Orbit className="w-3.5 h-3.5 text-[#2F6BFF]" />
-                  <span>تصفح 3D</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setIsExpanded(true)}
+                    className="bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border border-[var(--color-border-default)] text-[var(--color-text-primary)] text-[10px] sm:text-xs font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5 transition-all cursor-pointer group/btn"
+                  >
+                    <Orbit className="w-3.5 h-3.5 text-[#2F6BFF]" />
+                    <span>معرض 3D</span>
+                  </button>
+
+                  {onOpenDeconstruction && (
+                    <button
+                      onClick={onOpenDeconstruction}
+                      className="bg-gradient-to-r from-purple-600/20 to-blue-600/20 hover:from-purple-600/30 hover:to-blue-600/30 border border-purple-500/30 text-purple-300 text-[10px] sm:text-xs font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5 transition-all cursor-pointer animate-pulse"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                      <span>تفكيك سينمائي 3D</span>
+                    </button>
+                  )}
+                </div>
 
                 <div className="inline-flex items-center gap-1.5 bg-[var(--color-surface-2)] border border-[var(--color-border-default)] px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold text-[#2F6BFF]">
                   <Sparkles className="w-3.5 h-3.5 text-blue-400" />
@@ -67,33 +81,9 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
               </div>
 
               {/* Main Content Area */}
-              <div className="flex items-center justify-between gap-2 my-auto">
-                {/* Left Side in RTL: Holographic Globe */}
-                <div
-                  onClick={() => setIsExpanded(true)}
-                  className="relative flex items-center justify-center shrink-0 my-auto cursor-pointer group/globe transition-transform hover:scale-105"
-                  title="اضغط لتوسيع المعرض 3D"
-                >
-                  <div className="hidden sm:block">
-                    <HolographicGlobe
-                      products={floatingProducts}
-                      onSelectProduct={onSelectProduct}
-                      size={240}
-                      showTitleBadge={false}
-                    />
-                  </div>
-                  <div className="block sm:hidden">
-                    <HolographicGlobe
-                      products={floatingProducts}
-                      onSelectProduct={onSelectProduct}
-                      size={170}
-                      showTitleBadge={false}
-                    />
-                  </div>
-                </div>
-
-                {/* Right Side in RTL: Text & CTAs */}
-                <div className="flex flex-col items-start text-right gap-1.5 max-w-[190px] sm:max-w-md shrink-0">
+              <div className="flex flex-col md:flex-row items-center justify-between gap-5 my-auto w-full">
+                {/* Text & CTAs (Top on mobile) */}
+                <div className="flex flex-col items-start text-right gap-1.5 w-full md:max-w-md shrink-0">
                   <div className="text-2xl sm:text-4xl font-black text-[var(--color-text-primary)] tracking-tight">
                     خصومات
                   </div>
@@ -102,7 +92,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
                     %50
                   </div>
 
-                  <p className="text-[var(--color-text-secondary)] text-[10px] sm:text-xs font-medium leading-relaxed max-w-[160px] sm:max-w-xs">
+                  <p className="text-[var(--color-text-secondary)] text-xs sm:text-sm font-medium leading-relaxed max-w-xs">
                     خصومات تصل إلى النصف على أحدث المنتجات
                   </p>
 
@@ -125,6 +115,20 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
                       <Maximize2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                </div>
+
+                {/* Holographic Globe (Dedicated full-width space below text on mobile) */}
+                <div
+                  onClick={() => setIsExpanded(true)}
+                  className="relative w-full h-[380px] md:h-[260px] md:w-[260px] lg:h-[300px] lg:w-[300px] flex items-center justify-center shrink-0 my-auto cursor-pointer group/globe transition-transform hover:scale-105"
+                  title="اضغط لتوسيع المعرض 3D"
+                >
+                  <HolographicGlobe
+                    products={floatingProducts}
+                    onSelectProduct={onSelectProduct}
+                    className="w-full h-full"
+                    showTitleBadge={false}
+                  />
                 </div>
               </div>
             </motion.div>
@@ -162,23 +166,13 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
                 </p>
               </div>
 
-              <div className="my-2 flex items-center justify-center">
-                <div className="hidden sm:block">
-                  <HolographicGlobe
-                    products={floatingProducts}
-                    onSelectProduct={onSelectProduct}
-                    size={330}
-                    showTitleBadge={false}
-                  />
-                </div>
-                <div className="block sm:hidden">
-                  <HolographicGlobe
-                    products={floatingProducts}
-                    onSelectProduct={onSelectProduct}
-                    size={265}
-                    showTitleBadge={false}
-                  />
-                </div>
+              <div className="my-2 w-full h-[380px] sm:h-[420px] max-w-[480px] mx-auto flex items-center justify-center">
+                <HolographicGlobe
+                  products={floatingProducts}
+                  onSelectProduct={onSelectProduct}
+                  className="w-full h-full"
+                  showTitleBadge={false}
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">

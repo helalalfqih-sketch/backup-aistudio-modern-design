@@ -40,7 +40,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             />
             {cartCount > 0 && (
               <motion.span 
-                key={cartCount}
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 className="absolute -top-1.5 -right-2 bg-[#2F6BFF] text-white text-[10px] font-black rounded-full w-4 h-4 flex items-center justify-center border border-[var(--color-bg)]"

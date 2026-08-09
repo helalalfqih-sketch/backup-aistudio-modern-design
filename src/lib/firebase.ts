@@ -9,7 +9,8 @@ import {
   onSnapshot,
   query,
   orderBy,
-  serverTimestamp
+  serverTimestamp,
+  getDocFromServer
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { PRODUCTS, MOCK_ORDERS } from '../data/mockData';
@@ -22,6 +23,57 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
 const PRODUCTS_COLLECTION = 'products';
 const ORDERS_COLLECTION = 'orders';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+  };
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {},
+    operationType,
+    path,
+  };
+  console.warn(`[Firestore Error - ${operationType} on ${path}]:`, errInfo.error);
+  return errInfo;
+}
+
+/**
+ * Validate connection to Firestore on boot
+ */
+async function testFirestoreConnection() {
+  try {
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Connection timeout - client operating in local mode')), 3000)
+    );
+    await Promise.race([
+      getDocFromServer(doc(db, 'test', 'connection')),
+      timeoutPromise
+    ]);
+  } catch (error) {
+    console.warn('Firestore operating in offline/fallback mode:', error instanceof Error ? error.message : String(error));
+  }
+}
+testFirestoreConnection();
 
 /**
  * Seeds initial products into Firestore if the collection is empty.
@@ -60,7 +112,7 @@ export async function seedInitialProductsIfNeeded(): Promise<Product[]> {
 
     return products;
   } catch (error) {
-    console.error('Error in seedInitialProductsIfNeeded:', error);
+    handleFirestoreError(error, OperationType.GET, PRODUCTS_COLLECTION);
     return PRODUCTS;
   }
 }
@@ -75,18 +127,20 @@ export function subscribeToProducts(callback: (products: Product[]) => void) {
     productsRef,
     (snapshot) => {
       if (snapshot.empty) {
-        // If empty, trigger seed and notify
-        seedInitialProductsIfNeeded().then((prods) => callback(prods));
+        callback(PRODUCTS);
+        seedInitialProductsIfNeeded().then((prods) => {
+          if (prods && prods.length > 0) callback(prods);
+        }).catch(() => {});
       } else {
         const products: Product[] = [];
         snapshot.forEach((docSnapshot) => {
           products.push({ id: docSnapshot.id, ...docSnapshot.data() } as Product);
         });
-        callback(products);
+        callback(products.length > 0 ? products : PRODUCTS);
       }
     },
     (error) => {
-      console.error('Firestore products subscription error:', error);
+      handleFirestoreError(error, OperationType.LIST, PRODUCTS_COLLECTION);
       callback(PRODUCTS);
     }
   );
@@ -116,13 +170,13 @@ export function subscribeToOrders(callback: (orders: OrderStatus[]) => void) {
           status: data.status || 'processing',
           statusLabel: data.statusLabel || 'جاري معالجة الطلب ⏳',
           date: data.date || new Date().toLocaleDateString('ar-EG'),
-          paymentMethod: data.paymentMethod || 'الدفع عند الاستلام'
+          paymentMethod: data.paymentMethod || 'الدفع عند الاستلام',
         } as OrderStatus);
       });
       callback(orders);
     },
     (error) => {
-      console.error('Firestore orders subscription error:', error);
+      handleFirestoreError(error, OperationType.LIST, ORDERS_COLLECTION);
       callback(MOCK_ORDERS);
     }
   );
@@ -136,11 +190,11 @@ export async function createFirestoreOrder(orderData: Omit<OrderStatus, 'id'>): 
     const ordersRef = collection(db, ORDERS_COLLECTION);
     const newDoc = await addDoc(ordersRef, {
       ...orderData,
-      createdAt: serverTimestamp()
+      createdAt: serverTimestamp(),
     });
     return newDoc.id;
   } catch (error) {
-    console.error('Error creating order in Firestore:', error);
+    handleFirestoreError(error, OperationType.CREATE, ORDERS_COLLECTION);
     throw error;
   }
 }
@@ -153,7 +207,7 @@ export async function saveFirestoreProduct(product: Product): Promise<void> {
     const docRef = doc(db, PRODUCTS_COLLECTION, product.id);
     await setDoc(docRef, product, { merge: true });
   } catch (error) {
-    console.error('Error saving product in Firestore:', error);
+    handleFirestoreError(error, OperationType.WRITE, `${PRODUCTS_COLLECTION}/${product.id}`);
     throw error;
   }
 }
@@ -167,7 +221,7 @@ export async function deleteFirestoreProduct(productId: string): Promise<void> {
     const docRef = doc(db, PRODUCTS_COLLECTION, productId);
     await deleteDoc(docRef);
   } catch (error) {
-    console.error('Error deleting product in Firestore:', error);
+    handleFirestoreError(error, OperationType.DELETE, `${PRODUCTS_COLLECTION}/${productId}`);
     throw error;
   }
 }
@@ -185,7 +239,7 @@ export async function updateFirestoreOrderStatus(
     const docRef = doc(db, ORDERS_COLLECTION, orderId);
     await updateDoc(docRef, { status, statusLabel });
   } catch (error) {
-    console.error('Error updating order status in Firestore:', error);
+    handleFirestoreError(error, OperationType.UPDATE, `${ORDERS_COLLECTION}/${orderId}`);
     throw error;
   }
 }
@@ -199,8 +253,9 @@ export async function deleteFirestoreOrder(orderId: string): Promise<void> {
     const docRef = doc(db, ORDERS_COLLECTION, orderId);
     await deleteDoc(docRef);
   } catch (error) {
-    console.error('Error deleting order in Firestore:', error);
+    handleFirestoreError(error, OperationType.DELETE, `${ORDERS_COLLECTION}/${orderId}`);
     throw error;
   }
 }
+
 

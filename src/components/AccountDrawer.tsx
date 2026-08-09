@@ -2,6 +2,7 @@ import React from 'react';
 import { Currency, OrderStatus, Product } from '../types';
 import { STORE_INFO } from '../data/mockData';
 import { formatPrice } from '../lib/currency';
+import { StoreLogo } from './StoreLogo';
 
 interface AccountDrawerProps {
   isOpen: boolean;
@@ -37,9 +38,7 @@ export const AccountDrawer: React.FC<AccountDrawerProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border-default)] mb-6">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-[#2F6BFF] border-2 border-white/20 flex items-center justify-center text-white text-xl font-bold shadow-md">
-                👤
-              </div>
+              <StoreLogo variant="icon" className="w-11 h-11" />
               <div>
                 <h3 className="text-lg font-bold text-[var(--color-text-primary)]">حسابي في إندكس</h3>
                 <span className="text-xs text-[var(--color-text-secondary)]">عميل متجر إندكس المتميز</span>
@@ -171,7 +170,7 @@ export const AccountDrawer: React.FC<AccountDrawerProps> = ({
                     className="bg-[var(--color-surface-2)] p-3.5 rounded-2xl border border-[var(--color-border-default)] text-xs text-right space-y-1.5"
                   >
                     <div className="flex justify-between items-center border-b border-[var(--color-border-subtle)] pb-2">
-                      <strong className="text-amber-400 dir-ltr inline-block font-bold">
+                      <strong className="text-[#2F6BFF] font-mono dir-ltr inline-block font-bold">
                         {ord.orderNumber}
                       </strong>
                       <span className="text-[var(--color-text-muted)] text-[11px]">{ord.date}</span>
@@ -193,10 +192,10 @@ export const AccountDrawer: React.FC<AccountDrawerProps> = ({
         </div>
 
         {/* Store Location Footer */}
-        <div className="pt-4 border-t border-gray-800 text-xs text-gray-400 space-y-1 text-center">
-          <p className="font-bold text-white">{STORE_INFO.name}</p>
+        <div className="pt-4 border-t border-[var(--color-border-default)] text-xs text-[var(--color-text-secondary)] space-y-1 text-center">
+          <p className="font-bold text-[var(--color-text-primary)]">{STORE_INFO.name}</p>
           <p>{STORE_INFO.address}</p>
-          <p className="text-green-400 font-bold dir-ltr">واتساب: {STORE_INFO.formattedPhone}</p>
+          <p className="text-emerald-500 font-bold dir-ltr">واتساب: {STORE_INFO.formattedPhone}</p>
         </div>
       </div>
     </div>

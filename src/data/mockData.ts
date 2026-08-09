@@ -58,6 +58,9 @@ export const PRODUCTS: Product[] = [
     ],
     category: 'smartwatches',
     inStock: true,
+    stockCount: 3,
+    isLowStock: true,
+    isBestSeller: true,
     isBestOffer: true,
     isFeatured: true,
     specs: {
@@ -86,6 +89,7 @@ export const PRODUCTS: Product[] = [
     ],
     category: 'audio',
     inStock: true,
+    isBestSeller: true,
     isBestOffer: true,
     isFeatured: true,
     specs: {
@@ -113,6 +117,9 @@ export const PRODUCTS: Product[] = [
     ],
     category: 'perfumes',
     inStock: true,
+    stockCount: 2,
+    isLowStock: true,
+    isBestSeller: true,
     isBestOffer: true,
     isFeatured: true,
     specs: {
@@ -134,7 +141,8 @@ export const PRODUCTS: Product[] = [
     reviewsCount: 62,
     image: 'https://images.unsplash.com/photo-1585515320310-259814833e62?auto=format&fit=crop&w=600&q=80',
     gallery: [
-      'https://images.unsplash.com/photo-1585515320310-259814833e62?auto=format&fit=crop&w=800&q=80'
+      'https://images.unsplash.com/photo-1585515320310-259814833e62?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80'
     ],
     category: 'appliances',
     inStock: true,
@@ -159,6 +167,10 @@ export const PRODUCTS: Product[] = [
     rating: 4.9,
     reviewsCount: 54,
     image: 'https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=600&q=80',
+    gallery: [
+      'https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?auto=format&fit=crop&w=800&q=80'
+    ],
     category: 'audio',
     inStock: true,
     isBestOffer: false,
@@ -181,6 +193,10 @@ export const PRODUCTS: Product[] = [
     rating: 4.9,
     reviewsCount: 88,
     image: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=600&q=80',
+    gallery: [
+      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=800&q=80'
+    ],
     category: 'smartwatches',
     inStock: true,
     isBestOffer: false,
@@ -203,6 +219,10 @@ export const PRODUCTS: Product[] = [
     rating: 5.0,
     reviewsCount: 41,
     image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=600&q=80',
+    gallery: [
+      'https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1547887537-6158d64c35b3?auto=format&fit=crop&w=800&q=80'
+    ],
     category: 'perfumes',
     inStock: true,
     isBestOffer: false,
@@ -223,6 +243,10 @@ export const PRODUCTS: Product[] = [
     rating: 4.8,
     reviewsCount: 110,
     image: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=600&q=80',
+    gallery: [
+      'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=800&q=80'
+    ],
     category: 'accessories',
     inStock: true,
     isBestOffer: false,
@@ -243,8 +267,14 @@ export const PRODUCTS: Product[] = [
     rating: 4.7,
     reviewsCount: 79,
     image: 'https://images.unsplash.com/photo-1621607512214-68297480165e?auto=format&fit=crop&w=600&q=80',
+    gallery: [
+      'https://images.unsplash.com/photo-1621607512214-68297480165e?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1503926359680-9ddd5b2bcbdc?auto=format&fit=crop&w=800&q=80'
+    ],
     category: 'appliances',
     inStock: true,
+    stockCount: 4,
+    isLowStock: true,
     isBestOffer: false,
     specs: {
       'البطارية': 'ليثيوم 2000mAh (عمل 180 دقيقة)',

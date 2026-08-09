@@ -11,10 +11,15 @@ export interface Product {
   rating: number;
   reviewsCount: number;
   image: string;
+  secondaryImage?: string;
   gallery?: string[];
+  videoUrl?: string;
   category: string;
   inStock: boolean;
+  stockCount?: number;
+  isLowStock?: boolean;
   isBestOffer?: boolean;
+  isBestSeller?: boolean;
   isNewArrival?: boolean;
   isFeatured?: boolean;
   specs?: Record<string, string>;

@@ -1,9 +1,10 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Product, Currency } from '../types';
 import { PRODUCTS } from '../data/mockData';
 import { formatPrice } from '../lib/currency';
-import { Bot, Sparkles, Search, Headphones, Radio, Camera, Watch, Gamepad2, Zap } from 'lucide-react';
+import { Bot, Sparkles, Search, Headphones, Radio, Camera, Watch, Gamepad2, Zap, Tag, ChevronLeft, ArrowLeft, History, X } from 'lucide-react';
+import { getRecentSearches, saveRecentSearch, removeRecentSearch, clearRecentSearches } from '../lib/searchHistory';
 
 interface AISearchSectionProps {
   onFilteredProductsChange?: (products: Product[]) => void;
@@ -19,11 +20,73 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [aiResult, setAiResult] = useState<{
     aiSummary: string;
     matchedProducts: Product[];
     recommendedKeywords?: string[];
   } | null>(null);
+
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setRecentSearches(getRecentSearches());
+  }, []);
+
+  const refreshRecentSearches = () => {
+    setRecentSearches(getRecentSearches());
+  };
+
+  const handleRemoveRecentSearch = (e: React.MouseEvent, term: string) => {
+    e.stopPropagation();
+    const updated = removeRecentSearch(term);
+    setRecentSearches(updated);
+  };
+
+  const handleClearRecentSearches = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = clearRecentSearches();
+    setRecentSearches(updated);
+  };
+
+  const trimmedQuery = query.trim().toLowerCase();
+
+  const suggestions = useMemo(() => {
+    if (!trimmedQuery) return { products: [], categories: [] };
+
+    const categoriesSet = new Set<string>();
+    PRODUCTS.forEach((p) => {
+      if (p.category && p.category.toLowerCase().includes(trimmedQuery)) {
+        categoriesSet.add(p.category);
+      }
+    });
+
+    const matchingProducts = PRODUCTS.filter((p) =>
+      p.name.toLowerCase().includes(trimmedQuery) ||
+      p.category.toLowerCase().includes(trimmedQuery) ||
+      p.subtitle.toLowerCase().includes(trimmedQuery) ||
+      p.description.toLowerCase().includes(trimmedQuery)
+    ).slice(0, 5);
+
+    return {
+      products: matchingProducts,
+      categories: Array.from(categoriesSet),
+    };
+  }, [trimmedQuery]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const presetChips = [
     { label: 'سماعات بلوتوث', icon: Headphones },
@@ -37,6 +100,9 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
   const handleAISearch = async (searchPrompt?: string) => {
     const textToSearch = searchPrompt || query;
     if (!textToSearch.trim()) return;
+
+    const updatedRecent = saveRecentSearch(textToSearch);
+    setRecentSearches(updatedRecent);
 
     setLoading(true);
     setAiResult(null);
@@ -168,46 +234,204 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
           </div>
         </div>
 
-        {/* Input Bar */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleAISearch();
-          }}
-          className="mb-4 relative z-10"
-        >
-          <div className="relative flex items-center bg-[var(--color-surface-2)] border border-[var(--color-border-default)] focus-within:border-[var(--color-primary)] rounded-full p-1 shadow-inner backdrop-blur-md">
-            {/* Robot Head Icon on Right in RTL */}
-            <div className="pr-3 text-[var(--color-text-secondary)] shrink-0">
-              <Bot className="w-5 h-5 text-[#2F6BFF]" />
+        {/* Input Bar with Real-time Autocomplete Suggestions */}
+        <div ref={searchContainerRef} className="relative z-30 mb-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setShowSuggestions(false);
+              handleAISearch();
+            }}
+          >
+            <div className="relative flex items-center bg-[var(--color-surface-2)] border border-[var(--color-border-default)] focus-within:border-[var(--color-primary)] rounded-full p-1 shadow-inner backdrop-blur-md">
+              {/* Robot Head Icon on Right in RTL */}
+              <div className="pr-3 text-[var(--color-text-secondary)] shrink-0">
+                <Bot className="w-5 h-5 text-[#2F6BFF]" />
+              </div>
+
+              {/* Input Text */}
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setShowSuggestions(true);
+                }}
+                onFocus={() => {
+                  if (query.trim()) setShowSuggestions(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setShowSuggestions(false);
+                }}
+                placeholder="مثال : أريد ساعة ذكية مقاومة للماء مع بطارية قوية"
+                className="w-full bg-transparent border-none text-[var(--color-text-primary)] text-xs sm:text-sm px-2 focus:outline-none placeholder-[var(--color-text-muted)] font-medium text-right"
+              />
+
+              {/* Left Search Button in RTL */}
+              <button
+                type="submit"
+                disabled={loading}
+                className="bg-[#2F6BFF] hover:bg-[#2458D8] text-white px-4 sm:px-5 py-2 rounded-full text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-500/20 shrink-0"
+              >
+                {loading ? (
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <span>بحث</span>
+                    <Search className="w-3.5 h-3.5 text-white" />
+                  </>
+                )}
+              </button>
             </div>
+          </form>
 
-            {/* Input Text */}
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="مثال : أريد ساعة ذكية مقاومة للماء مع بطارية قوية"
-              className="w-full bg-transparent border-none text-[var(--color-text-primary)] text-xs sm:text-sm px-2 focus:outline-none placeholder-[var(--color-text-muted)] font-medium text-right"
-            />
+          {/* Quick-Access Recent Search Terms Chips (Last 5) */}
+          {recentSearches.length > 0 && (
+            <div className="flex items-center gap-2 mt-3 flex-wrap dir-rtl text-right">
+              <span className="text-[11px] font-bold text-[var(--color-text-muted)] flex items-center gap-1 shrink-0">
+                <History className="w-3.5 h-3.5 text-[#2F6BFF]" />
+                <span>آخر 5 عمليات بحث:</span>
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {recentSearches.map((term, index) => (
+                  <div
+                    key={index}
+                    className="inline-flex items-center gap-1 bg-[var(--color-surface-2)] hover:bg-[#2F6BFF]/15 text-[var(--color-text-primary)] hover:text-[#2F6BFF] border border-[var(--color-border-default)] hover:border-[#2F6BFF]/40 px-2.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer group"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery(term);
+                        setShowSuggestions(false);
+                        handleAISearch(term);
+                      }}
+                      className="flex items-center gap-1"
+                    >
+                      <span>{term}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleRemoveRecentSearch(e, term)}
+                      className="text-[var(--color-text-muted)] hover:text-rose-400 p-0.5 rounded-full transition-colors"
+                      title="حذف من السجل"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleClearRecentSearches}
+                  className="text-[10px] font-bold text-rose-400 hover:underline px-1 py-0.5 cursor-pointer"
+                >
+                  مسح الكل
+                </button>
+              </div>
+            </div>
+          )}
 
-            {/* Left Search Button in RTL */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="bg-[#2F6BFF] hover:bg-[#2458D8] text-white px-4 sm:px-5 py-2 rounded-full text-xs font-bold transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-500/20 shrink-0"
-            >
-              {loading ? (
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                <>
-                  <span>بحث</span>
-                  <Search className="w-3.5 h-3.5 text-white" />
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+          {/* Autocomplete Dropdown Popup */}
+          <AnimatePresence>
+            {showSuggestions && (trimmedQuery.length > 0 || recentSearches.length > 0) && (
+              <motion.div
+                key="search-autocomplete-dropdown"
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={{ duration: 0.2 }}
+                className="absolute top-full left-0 right-0 mt-2 z-50 bg-[var(--color-surface-1)] border border-[var(--color-border-default)] rounded-2xl shadow-2xl p-3 backdrop-blur-2xl dir-rtl overflow-hidden text-right max-h-[360px] overflow-y-auto space-y-3"
+              >
+                {/* Categories Autocomplete Section */}
+                {suggestions.categories.length > 0 && (
+                  <div className="mb-3 pb-2.5 border-b border-[var(--color-border-subtle)]">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2F6BFF] mb-2">
+                      <Tag className="w-3.5 h-3.5" />
+                      <span>الأقسام المتطابقة</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestions.categories.map((cat, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setQuery(cat);
+                            setShowSuggestions(false);
+                            handleAISearch(cat);
+                          }}
+                          className="bg-[var(--color-surface-2)] hover:bg-[#2F6BFF] hover:text-white border border-[var(--color-border-default)] text-[var(--color-text-secondary)] text-xs font-semibold px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <span>{cat}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Products Autocomplete Section */}
+                {suggestions.products.length > 0 ? (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[var(--color-text-muted)] px-1 mb-1">
+                      <span>اقتراحات المنتجات ({suggestions.products.length})</span>
+                      <span className="text-[10px] text-[#2F6BFF]">انقر للمعاينة والطلب</span>
+                    </div>
+                    {suggestions.products.map((prod) => (
+                      <div
+                        key={prod.id}
+                        onClick={() => {
+                          setShowSuggestions(false);
+                          onSelectProduct(prod);
+                        }}
+                        className="group/item flex items-center justify-between gap-3 p-2 rounded-xl hover:bg-[var(--color-surface-2)] transition-all cursor-pointer border border-transparent hover:border-[var(--color-border-subtle)]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={prod.image}
+                            alt={prod.name}
+                            className="w-9 h-9 rounded-lg object-contain bg-[var(--color-surface-2)] p-0.5 shrink-0 border border-[var(--color-border-subtle)]"
+                          />
+                          <div className="min-w-0 text-right">
+                            <h6 className="text-xs font-bold text-[var(--color-text-primary)] group-hover/item:text-[#2F6BFF] transition-colors truncate">
+                              {prod.name}
+                            </h6>
+                            <span className="text-[10px] text-[var(--color-text-muted)] block truncate">
+                              {prod.category}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-left dir-ltr">
+                          <span className="text-xs font-black text-[#2F6BFF]">
+                            {formatPrice(prod.priceYER, currency)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : suggestions.categories.length === 0 ? (
+                  <div className="p-3 text-center text-xs text-[var(--color-text-muted)] font-medium">
+                    لا توجد اقتراحات مباشرة لـ "{query}". اضغط بحث لاستخدام المساعد الذكي.
+                  </div>
+                ) : null}
+
+                {/* Bottom Quick Search Prompt Option */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSuggestions(false);
+                    handleAISearch();
+                  }}
+                  className="w-full mt-2 pt-2 border-t border-[var(--color-border-subtle)] flex items-center justify-between text-xs font-bold text-[#2F6BFF] hover:bg-[var(--color-surface-2)] p-2 rounded-xl transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <Search className="w-3.5 h-3.5" />
+                    <span>بحث شامل بالمساعد الذكي عن "{query}"</span>
+                  </div>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* Preset Chips Grid */}
         <div className="grid grid-cols-3 gap-2 relative z-10 max-w-xl mx-auto dir-rtl">
@@ -245,28 +469,33 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
               </p>
             </div>
 
-            {/* Matched Products */}
+            {/* Matched Products with Motion */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {aiResult.matchedProducts.map((p) => (
-                <div
+              {aiResult.matchedProducts.map((p, idx) => (
+                <motion.div
                   key={p.id}
+                  initial={{ opacity: 0, y: 12, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.3, delay: idx * 0.06 }}
+                  whileHover={{ scale: 1.03, y: -2 }}
+                  whileTap={{ scale: 0.97 }}
                   onClick={() => onSelectProduct(p)}
-                  className="bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border border-[var(--color-border-default)] hover:border-[var(--color-primary)] p-2.5 rounded-2xl flex items-center gap-2.5 cursor-pointer transition-all group backdrop-blur-md shadow-sm"
+                  className="bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] border border-[var(--color-border-default)] hover:border-[#2F6BFF]/40 p-2.5 rounded-2xl flex items-center gap-2.5 cursor-pointer transition-all group backdrop-blur-md shadow-sm"
                 >
                   <img
                     src={p.image}
                     alt={p.name}
-                    className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[var(--color-border-subtle)]"
+                    className="w-10 h-10 rounded-xl object-contain shrink-0 border border-[var(--color-border-subtle)] bg-[var(--color-surface-1)] group-hover:scale-110 transition-transform duration-300"
                   />
                   <div className="overflow-hidden text-right">
-                    <h5 className="text-xs font-bold text-[var(--color-text-primary)] truncate group-hover:text-[var(--color-primary)] transition-colors">
+                    <h5 className="text-xs font-bold text-[var(--color-text-primary)] truncate group-hover:text-[#2F6BFF] transition-colors">
                       {p.name}
                     </h5>
                     <p className="text-[11px] text-[var(--color-text-primary)] font-bold mt-0.5">
                       {formatPrice(p.priceYER, currency)}
                     </p>
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>

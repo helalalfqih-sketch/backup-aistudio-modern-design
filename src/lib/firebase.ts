@@ -7,6 +7,7 @@ import {
   doc,
   setDoc,
   getDoc,
+  deleteDoc,
   onSnapshot,
   query,
   orderBy,
@@ -133,11 +134,43 @@ export function subscribeToProducts(callback: (products: Product[]) => void) {
           if (prods && prods.length > 0) callback(prods);
         }).catch(() => {});
       } else {
-        const products: Product[] = [];
+        let firestoreProducts: Product[] = [];
+        const oldDemoIdsToDelete: string[] = [];
+
         snapshot.forEach((docSnapshot) => {
-          products.push({ id: docSnapshot.id, ...docSnapshot.data() } as Product);
+          const id = docSnapshot.id;
+          if (id.startsWith('prod-')) {
+            oldDemoIdsToDelete.push(id);
+          } else {
+            firestoreProducts.push({ id, ...docSnapshot.data() } as Product);
+          }
         });
-        callback(products.length > 0 ? products : PRODUCTS);
+
+        // Clean up old demo products from Firestore if found
+        if (oldDemoIdsToDelete.length > 0) {
+          oldDemoIdsToDelete.forEach((oldId) => {
+            deleteDoc(doc(db, PRODUCTS_COLLECTION, oldId)).catch(() => {});
+          });
+        }
+
+        // Merge Firestore products with local PRODUCTS catalog to ensure new catalog additions are never hidden
+        const existingIds = new Set(firestoreProducts.map(p => p.id));
+        const missingCatalogProducts = PRODUCTS.filter(p => !existingIds.has(p.id));
+
+        const allProducts = [...firestoreProducts, ...missingCatalogProducts];
+        callback(allProducts);
+
+        // Auto-seed missing catalog items to Firestore in the background
+        if (missingCatalogProducts.length > 0) {
+          Promise.all(
+            missingCatalogProducts.map((prod) => {
+              const docRef = doc(db, PRODUCTS_COLLECTION, prod.id);
+              return setDoc(docRef, prod, { merge: true });
+            })
+          ).catch((err) => {
+            console.warn('Error auto-syncing new products to Firestore:', err);
+          });
+        }
       }
     },
     (error) => {

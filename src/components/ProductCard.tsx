@@ -4,6 +4,8 @@ import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
 import { Heart, ShoppingCart, Star, Sparkles, Eye, ZoomIn, X, Share2, Check, Flame, AlertTriangle, Clock } from 'lucide-react';
 
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
+
 interface ProductCardProps {
   product: Product;
   currency: Currency;
@@ -135,8 +137,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="relative w-full aspect-4/3 sm:aspect-square bg-[var(--color-surface-2)] p-2 sm:p-3 flex items-center justify-center overflow-hidden">
           {/* Primary Image */}
           <img
-            src={product.image}
+            src={product.image || FALLBACK_IMAGE}
             alt={product.name}
+            onError={(e) => { e.currentTarget.src = FALLBACK_IMAGE; }}
             className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105"
             loading="lazy"
           />

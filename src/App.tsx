@@ -305,9 +305,9 @@ export default function App() {
     } else if (type === 'newest') {
       setSortBy('newest');
     } else if (type === 'gift') {
-      setSelectedCategory('watches');
+      setSelectedCategory('smartwatches');
     } else if (type === 'home') {
-      setSelectedCategory('home');
+      setSelectedCategory('home_appliances');
     } else if (type === 'budget') {
       setSortBy('price-low');
     } else if (type === 'surprise') {

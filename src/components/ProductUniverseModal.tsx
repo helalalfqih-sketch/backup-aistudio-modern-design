@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, Component, ErrorInfo, ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Sparkles, Stars } from '@react-three/drei';
 import * as THREE from 'three';
@@ -13,6 +13,43 @@ import {
 import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
 import { useLiteMode } from '../lib/liteMode';
+
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+  e.currentTarget.src = FALLBACK_IMAGE;
+};
+
+// Error boundary for 3D Canvas context loss / failure
+interface WebGLErrorBoundaryProps {
+  children: ReactNode;
+  fallback: ReactNode;
+}
+
+interface WebGLErrorBoundaryState {
+  hasError: boolean;
+}
+
+class WebGLErrorBoundary extends Component<WebGLErrorBoundaryProps, WebGLErrorBoundaryState> {
+  constructor(props: WebGLErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): WebGLErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.warn('ProductUniverse WebGL fallback triggered:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
+}
 
 interface ProductUniverseModalProps {
   isOpen: boolean;
@@ -301,8 +338,9 @@ const OrbitProductNode: React.FC<OrbitProductNodeProps> = ({
             }`}
           >
             <img
-              src={product.image}
+              src={product.image || FALLBACK_IMAGE}
               alt={product.name}
+              onError={handleImageError}
               className="w-full h-full object-contain pointer-events-none transition-transform group-hover:scale-105"
             />
 
@@ -644,14 +682,14 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
 
           {/* 2D Accessible Mirror View */}
           {is2DMirror || isLiteMode ? (
-            <div className="w-full h-full overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <div className="w-full h-full overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 bg-[#03010b]">
               {filteredProducts.map((prod) => (
                 <div
                   key={prod.id}
                   onClick={() => handleSelectProduct(prod)}
                   className="bg-[#0e0a24] border border-white/10 rounded-2xl p-3 flex flex-col justify-between hover:border-emerald-500/50 transition-all cursor-pointer"
                 >
-                  <img src={prod.image} alt={prod.name} className="w-full h-20 object-contain mb-2" />
+                  <img src={prod.image || FALLBACK_IMAGE} alt={prod.name} onError={handleImageError} className="w-full h-20 object-contain mb-2" />
                   <div>
                     <h4 className="text-xs font-bold text-white line-clamp-1">{prod.name}</h4>
                     <p className="text-xs font-black text-emerald-400 mt-0.5">
@@ -675,52 +713,86 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
             </div>
           ) : (
             /* 3D WebGL Canvas Scene */
-            <div className="w-full h-full relative z-10">
-              <Canvas
-                camera={{ position: [0, 0, 8], fov: 45 }}
-                dpr={[1, 1.5]}
-                gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-                style={{ width: '100%', height: '100%' }}
+            <div className="w-full h-full relative z-10 bg-[#03010b]">
+              <WebGLErrorBoundary
+                fallback={
+                  <div className="w-full h-full overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 bg-[#03010b]">
+                    {filteredProducts.map((prod) => (
+                      <div
+                        key={prod.id}
+                        onClick={() => handleSelectProduct(prod)}
+                        className="bg-[#0e0a24] border border-white/10 rounded-2xl p-3 flex flex-col justify-between hover:border-emerald-500/50 transition-all cursor-pointer"
+                      >
+                        <img src={prod.image || FALLBACK_IMAGE} alt={prod.name} onError={handleImageError} className="w-full h-20 object-contain mb-2" />
+                        <div>
+                          <h4 className="text-xs font-bold text-white line-clamp-1">{prod.name}</h4>
+                          <p className="text-xs font-black text-emerald-400 mt-0.5">
+                            {formatPrice(prod.priceYER, currency)}
+                          </p>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAddToCart(prod, 1);
+                            setToastMsg({ msg: `تمت إضافة ${prod.name} للسلة` });
+                            setTimeout(() => setToastMsg(null), 2500);
+                          }}
+                          className="mt-2 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-1 rounded-xl text-[10px] flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <ShoppingCart className="w-3 h-3" />
+                          <span>أضف للسلة</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                }
               >
-                <Suspense fallback={null}>
-                  <ambientLight intensity={0.8} />
-                  <pointLight position={[10, 10, 10]} intensity={2} color="#00f0ff" />
-                  <pointLight position={[-10, -10, -10]} intensity={2} color="#ff007f" />
+                <Canvas
+                  camera={{ position: [0, 0, 8], fov: 45 }}
+                  dpr={[1, 1.5]}
+                  gl={{ antialias: false, alpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }}
+                  style={{ width: '100%', height: '100%', background: 'transparent' }}
+                >
+                  <Suspense fallback={null}>
+                    <ambientLight intensity={0.8} />
+                    <pointLight position={[10, 10, 10]} intensity={2} color="#00f0ff" />
+                    <pointLight position={[-10, -10, -10]} intensity={2} color="#ff007f" />
 
-                  <Stars radius={60} depth={40} count={800} factor={3} fade speed={1} />
-                  <Sparkles count={50} scale={10} size={2} color="#00f0ff" />
+                    <Stars radius={60} depth={40} count={800} factor={3} fade speed={1} />
+                    <Sparkles count={50} scale={10} size={2} color="#00f0ff" />
 
-                  <UniversePlanet
-                    isHoveredOrFocused={Boolean(focusedProduct)}
-                    activeCategory={activeCategory}
-                    activeIntent={activeIntent}
-                  />
-
-                  {filteredProducts.slice(0, 16).map((prod, idx) => (
-                    <OrbitProductNode
-                      key={prod.id}
-                      product={prod}
-                      index={idx}
-                      total={Math.min(filteredProducts.length, 16)}
-                      isFocused={focusedProduct?.id === prod.id}
-                      isFavorite={favorites.includes(prod.id)}
-                      isCompared={compareList.some((p) => p.id === prod.id)}
-                      currency={currency}
-                      onSelect={handleSelectProduct}
-                      onToggleFavorite={onToggleFavorite}
+                    <UniversePlanet
+                      isHoveredOrFocused={Boolean(focusedProduct)}
+                      activeCategory={activeCategory}
+                      activeIntent={activeIntent}
                     />
-                  ))}
 
-                  <UniverseSmartOrbitControls
-                    autoRotate={!focusedProduct}
-                    autoRotateSpeed={0.4}
-                    enableZoom={true}
-                    enablePan={false}
-                    maxDistance={12}
-                    minDistance={4}
-                  />
-                </Suspense>
-              </Canvas>
+                    {filteredProducts.slice(0, 16).map((prod, idx) => (
+                      <OrbitProductNode
+                        key={prod.id}
+                        product={prod}
+                        index={idx}
+                        total={Math.min(filteredProducts.length, 16)}
+                        isFocused={focusedProduct?.id === prod.id}
+                        isFavorite={favorites.includes(prod.id)}
+                        isCompared={compareList.some((p) => p.id === prod.id)}
+                        currency={currency}
+                        onSelect={handleSelectProduct}
+                        onToggleFavorite={onToggleFavorite}
+                      />
+                    ))}
+
+                    <UniverseSmartOrbitControls
+                      autoRotate={!focusedProduct}
+                      autoRotateSpeed={0.4}
+                      enableZoom={true}
+                      enablePan={false}
+                      maxDistance={12}
+                      minDistance={4}
+                    />
+                  </Suspense>
+                </Canvas>
+              </WebGLErrorBoundary>
             </div>
           )}
 

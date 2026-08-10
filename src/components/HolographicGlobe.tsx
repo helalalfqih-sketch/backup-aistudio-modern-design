@@ -6,6 +6,11 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Product } from '../types';
 import { useLiteMode } from '../lib/liteMode';
 
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+  e.currentTarget.src = FALLBACK_IMAGE;
+};
+
 interface HolographicGlobeProps {
   products?: Product[];
   onSelectProduct?: (product: Product) => void;
@@ -293,9 +298,10 @@ const ProductNode: React.FC<ProductNodeProps> = ({
           {/* Glassmorphic Squircle Container as specified */}
           <div className="w-14 h-14 bg-[#0B0D14]/60 backdrop-blur-xl border border-white/10 rounded-2xl p-1 flex items-center justify-center overflow-hidden shadow-[0_0_15px_rgba(168,85,247,0.3)] transition-all duration-300 group-hover:scale-110 active:scale-95 group-hover:border-purple-400/80 group-hover:shadow-[0_0_25px_rgba(168,85,247,0.6)]">
             <img
-              src={product.image}
+              src={product.image || FALLBACK_IMAGE}
               alt={product.name}
-              className="w-full h-full object-contain bg-transparent mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
+              onError={handleImageError}
+              className="w-full h-full object-contain bg-transparent transition-transform duration-300 group-hover:scale-105"
             />
           </div>
 

@@ -86,51 +86,68 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     submitErr?: string;
   }>({});
 
-  // Field refs for error focus
+  // Field refs for error focus & submission caching
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLTextAreaElement>(null);
+  const submissionCacheRef = useRef<{
+    step: 1 | 2 | 3;
+    customerName: string;
+    phone: string;
+    altPhone: string;
+    governorate: string;
+    address: string;
+    nearestLandmark: string;
+    deliveryInstruction: string;
+    paymentMethod: string;
+    rememberDevice: boolean;
+  } | null>(null);
 
   // Load profile & drafts on open
   useEffect(() => {
     if (!isOpen) return;
+
+    // Check if draft exists first and load it
+    const draftLoaded = loadGuestProfileOrDraft();
 
     const currentUser = auth.currentUser;
     if (currentUser) {
       getCustomerProfile(currentUser.uid).then((prof) => {
         if (prof && prof.autofillEnabled !== false) {
           setCustomerProfile(prof);
-          if (prof.fullName) setCustomerName(prof.fullName);
-          if (prof.phone) setPhone(prof.phone);
-          if (prof.altPhone) {
-            setAltPhone(prof.altPhone);
-            setShowAltPhone(true);
-          }
-          if (prof.preferredGovernorate) setGovernorate(prof.preferredGovernorate);
-          if (prof.deliveryInstructions) setDeliveryInstruction(prof.deliveryInstructions);
+          // If no draft exists, populate from user profile defaults
+          if (!draftLoaded) {
+            if (prof.fullName) setCustomerName(prof.fullName);
+            if (prof.phone) setPhone(prof.phone);
+            if (prof.altPhone) {
+              setAltPhone(prof.altPhone);
+              setShowAltPhone(true);
+            }
+            if (prof.preferredGovernorate) setGovernorate(prof.preferredGovernorate);
+            if (prof.deliveryInstructions) setDeliveryInstruction(prof.deliveryInstructions);
 
-          // Default address
-          if (prof.addresses && prof.addresses.length > 0) {
-            const def = prof.addresses.find((a) => a.isDefault) || prof.addresses[0];
-            setSelectedAddressId(def.id);
-            setGovernorate(def.governorate);
-            setAddress(def.address);
-            if (def.nearestLandmark) setNearestLandmark(def.nearestLandmark);
+            // Default address
+            if (prof.addresses && prof.addresses.length > 0) {
+              const def = prof.addresses.find((a) => a.isDefault) || prof.addresses[0];
+              setSelectedAddressId(def.id);
+              setGovernorate(def.governorate);
+              setAddress(def.address);
+              if (def.nearestLandmark) setNearestLandmark(def.nearestLandmark);
+            }
           }
           setIsPrefilled(true);
-        } else {
-          loadGuestProfileOrDraft();
         }
       });
-    } else {
-      loadGuestProfileOrDraft();
     }
   }, [isOpen]);
 
-  const loadGuestProfileOrDraft = () => {
+  const loadGuestProfileOrDraft = (): boolean => {
     // Check saved draft first
     const draft = getCheckoutDraft();
-    if (draft) {
+    if (draft && Object.keys(draft).length > 0) {
+      if (draft.step && typeof draft.step === 'number' && [1, 2, 3].includes(draft.step)) {
+        setStep(draft.step as 1 | 2 | 3);
+      }
       if (draft.customerName) setCustomerName(draft.customerName as string);
       if (draft.phone) setPhone(draft.phone as string);
       if (draft.altPhone) {
@@ -141,7 +158,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (draft.address) setAddress(draft.address as string);
       if (draft.nearestLandmark) setNearestLandmark(draft.nearestLandmark as string);
       if (draft.deliveryInstruction) setDeliveryInstruction(draft.deliveryInstruction as string);
-      return;
+      if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod as string);
+      if (typeof draft.rememberDevice === 'boolean') setRememberDevice(draft.rememberDevice as boolean);
+      return true;
     }
 
     // Check saved guest device profile
@@ -159,13 +178,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (guest.deliveryInstructions) setDeliveryInstruction(guest.deliveryInstructions);
       setRememberDevice(true);
       setIsPrefilled(true);
+      return true;
     }
+
+    return false;
   };
 
   // Persist draft on changes
   useEffect(() => {
     if (!isOpen || placedOrder) return;
     saveCheckoutDraft({
+      step,
       customerName,
       phone,
       altPhone,
@@ -174,8 +197,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       nearestLandmark,
       deliveryInstruction,
       paymentMethod,
+      rememberDevice,
     });
-  }, [customerName, phone, altPhone, governorate, address, nearestLandmark, deliveryInstruction, paymentMethod, isOpen, placedOrder]);
+  }, [
+    step,
+    customerName,
+    phone,
+    altPhone,
+    governorate,
+    address,
+    nearestLandmark,
+    deliveryInstruction,
+    paymentMethod,
+    rememberDevice,
+    isOpen,
+    placedOrder,
+  ]);
 
   if (!isOpen) return null;
 
@@ -266,6 +303,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setIsSubmitting(true);
     setErrors({});
 
+    // Cache input data in React state ref and localStorage draft before async operation
+    const currentInputData = {
+      step,
+      customerName,
+      phone,
+      altPhone,
+      governorate,
+      address,
+      nearestLandmark,
+      deliveryInstruction,
+      paymentMethod,
+      rememberDevice,
+    };
+    submissionCacheRef.current = currentInputData;
+    saveCheckoutDraft(currentInputData);
+
     try {
       const currentUser = auth.currentUser;
       const orderNum = `IND-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -331,14 +384,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         });
       }
 
-      // Clear checkout draft
+      // Clear checkout draft and cache
+      submissionCacheRef.current = null;
       clearCheckoutDraft();
 
       setPlacedOrder(createdOrder);
       onOrderPlaced(createdOrder);
     } catch (err) {
       console.error('Order submission failed:', err);
-      setErrors({ submitErr: 'حدث خطأ غير متوقع أثناء إرسال الطلب. يرجى المحاولة مرة أخرى.' });
+      // Ensure cached input data is preserved and re-saved in case of network failure
+      if (submissionCacheRef.current) {
+        const cached = submissionCacheRef.current;
+        setCustomerName(cached.customerName);
+        setPhone(cached.phone);
+        setAltPhone(cached.altPhone);
+        setGovernorate(cached.governorate);
+        setAddress(cached.address);
+        setNearestLandmark(cached.nearestLandmark);
+        setDeliveryInstruction(cached.deliveryInstruction);
+        setPaymentMethod(cached.paymentMethod);
+        setRememberDevice(cached.rememberDevice);
+        setStep(cached.step);
+        saveCheckoutDraft(cached);
+      }
+      setErrors({ submitErr: 'حدث خطأ في الاتصال أثناء إرسال الطلب. بياناتك محفوظة بالكامل ويمكنك إعادت المحاولة الآن.' });
     } finally {
       setIsSubmitting(false);
     }

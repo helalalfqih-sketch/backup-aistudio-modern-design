@@ -8,6 +8,10 @@ import {
   Sparkles,
   Home,
   Smartphone,
+  Wrench,
+  Car,
+  Dumbbell,
+  Baby,
   SlidersHorizontal,
   TrendingUp,
   TrendingDown,
@@ -37,11 +41,15 @@ export interface CategoryBarProps {
 
 const CATEGORY_ITEMS = [
   { id: 'all', name: 'الكل', icon: Grid },
+  { id: 'tools', name: 'أدوات ومعدات', icon: Wrench },
+  { id: 'automotive', name: 'مستلزمات السيارات', icon: Car },
+  { id: 'health_fitness', name: 'الصحة واللياقة', icon: Dumbbell },
+  { id: 'home_appliances', name: 'أجهزة ومنزل', icon: Home },
+  { id: 'baby_kids', name: 'مستلزمات الأطفال', icon: Baby },
   { id: 'smartwatches', name: 'ساعات ذكية', icon: Watch },
-  { id: 'audio', name: 'صوتيات', icon: Headphones },
+  { id: 'audio', name: 'سماعات وصوتيات', icon: Headphones },
   { id: 'perfumes', name: 'عطور وبخور', icon: Sparkles },
-  { id: 'appliances', name: 'أجهزة منزلية', icon: Home },
-  { id: 'accessories', name: 'إكسسوارات', icon: Smartphone },
+  { id: 'accessories', name: 'إكسسوارات وهواتف', icon: Smartphone },
 ];
 
 const PRICE_PRESETS: { id: PriceRangePreset; label: string; icon: React.ElementType<{ className?: string }>; sublabel: string }[] = [

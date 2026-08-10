@@ -16,7 +16,7 @@ import { Header } from './components/Header';
 import { ShippingBanner } from './components/ShippingBanner';
 import { AISearchSection } from './components/AISearchSection';
 import { HeroCarousel } from './components/HeroCarousel';
-import { CategoryBar, PriceRangePreset } from './components/CategoryBar';
+import { CategoryBar, PriceRangePreset, STORE_BRANDS, RATING_OPTIONS } from './components/CategoryBar';
 import { BestOffersSection } from './components/BestOffersSection';
 import { ProductCard } from './components/ProductCard';
 import { TrustBar } from './components/TrustBar';
@@ -89,6 +89,8 @@ export default function App() {
   const [priceRange, setPriceRange] = useState<PriceRangePreset>('all');
   const [customMinPrice, setCustomMinPrice] = useState<number | undefined>(undefined);
   const [customMaxPrice, setCustomMaxPrice] = useState<number | undefined>(undefined);
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+  const [selectedRatings, setSelectedRatings] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isFirestoreConnected, setIsFirestoreConnected] = useState<boolean>(false);
 
@@ -342,7 +344,28 @@ export default function App() {
         }
       }
 
-      return matchCategory && matchSearch && matchPrice;
+      // Multi-select Brand Filtering
+      let matchBrand = true;
+      if (selectedBrands.length > 0) {
+        const text = `${p.name} ${p.subtitle} ${p.description} ${JSON.stringify(p.specs || {})}`.toLowerCase();
+        matchBrand = selectedBrands.some((brandId) => {
+          const bObj = STORE_BRANDS.find((b) => b.id === brandId);
+          if (!bObj) return false;
+          return bObj.keywords.some((kw) => text.includes(kw.toLowerCase()));
+        });
+      }
+
+      // Multi-select Rating Filtering
+      let matchRating = true;
+      if (selectedRatings.length > 0) {
+        matchRating = selectedRatings.some((ratingId) => {
+          const rObj = RATING_OPTIONS.find((r) => r.id === ratingId);
+          if (!rObj) return false;
+          return p.rating >= rObj.minRating;
+        });
+      }
+
+      return matchCategory && matchSearch && matchPrice && matchBrand && matchRating;
     });
 
     switch (sortBy) {
@@ -358,7 +381,7 @@ export default function App() {
       default:
         return list;
     }
-  }, [products, selectedCategory, searchQuery, sortBy, priceRange, customMinPrice, customMaxPrice]);
+  }, [products, selectedCategory, searchQuery, sortBy, priceRange, customMinPrice, customMaxPrice, selectedBrands, selectedRatings]);
 
   // Handlers
   const handleToggleFavorite = (product: Product) => {
@@ -500,6 +523,8 @@ export default function App() {
             setPriceRange('all');
             setCustomMinPrice(undefined);
             setCustomMaxPrice(undefined);
+            setSelectedBrands([]);
+            setSelectedRatings([]);
           }}
         />
 
@@ -527,6 +552,10 @@ export default function App() {
           }}
           customMinPrice={customMinPrice}
           customMaxPrice={customMaxPrice}
+          selectedBrands={selectedBrands}
+          onSelectBrands={setSelectedBrands}
+          selectedRatings={selectedRatings}
+          onSelectRatings={setSelectedRatings}
         />
 
         {/* 5. Best Offers Section (أفضل العروض 🔥) */}

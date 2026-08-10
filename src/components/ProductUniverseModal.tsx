@@ -8,7 +8,7 @@ import {
   Compass, Shuffle, Eye, ChevronLeft, 
   Check, Play, Grid, HelpCircle, ShieldCheck, 
   Layers, Info, Scale, ArrowRight, RotateCcw,
-  Sparkle, CheckCircle2, Gift, Zap, DollarSign, Package
+  Sparkle, CheckCircle2, Gift, Zap, DollarSign, Package, Globe
 } from 'lucide-react';
 import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
@@ -17,6 +17,20 @@ import { useLiteMode } from '../lib/liteMode';
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
 const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
   e.currentTarget.src = FALLBACK_IMAGE;
+};
+
+// Helper to verify WebGL capability before rendering 3D canvas
+export const checkWebGLSupport = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl =
+      canvas.getContext('webgl') ||
+      canvas.getContext('experimental-webgl');
+    return !!(gl && gl instanceof WebGLRenderingContext);
+  } catch (e) {
+    return false;
+  }
 };
 
 // Error boundary for 3D Canvas context loss / failure
@@ -441,10 +455,14 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
     return result.length > 0 ? result : products;
   }, [products, activeCategory, activeIntent, favorites]);
 
-  // Handle modal opening
+  const [isWebGLAvailable, setIsWebGLAvailable] = useState<boolean>(() => checkWebGLSupport());
+
+  // Handle modal opening and WebGL capability check
   useEffect(() => {
     if (isOpen) {
-      logUniverseEvent('product_universe_opened', { totalProducts: products.length });
+      const webglSupported = checkWebGLSupport();
+      setIsWebGLAvailable(webglSupported);
+      logUniverseEvent('product_universe_opened', { totalProducts: products.length, webglSupported });
       document.body.style.overflow = 'hidden';
       setShowIntroSequence(true);
       setShowIntentPortal(true);
@@ -456,7 +474,7 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
       setIsTourActive(false);
       setActiveTabModal(null);
     }
-  }, [isOpen]);
+  }, [isOpen, products.length]);
 
   const handleSelectProduct = (product: Product) => {
     setFocusedProduct(product);
@@ -620,15 +638,6 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
               <span className="hidden sm:inline">تغيير الهدف</span>
             </button>
 
-            {/* Toggle 2D Accessible Mirror Mode */}
-            <button
-              onClick={() => setIs2DMirror(!is2DMirror)}
-              className="bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 transition-all cursor-pointer"
-            >
-              <Grid className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{is2DMirror ? 'عرض 3D' : 'عرض مبسّط'}</span>
-            </button>
-
             {/* Close Button */}
             <button
               onClick={() => {
@@ -680,48 +689,30 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
             )}
           </AnimatePresence>
 
-          {/* 2D Accessible Mirror View */}
-          {is2DMirror || isLiteMode ? (
-            <div className="w-full h-full overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 bg-[#03010b]">
-              {filteredProducts.map((prod) => (
-                <div
-                  key={prod.id}
-                  onClick={() => handleSelectProduct(prod)}
-                  className="bg-[#0e0a24] border border-white/10 rounded-2xl p-3 flex flex-col justify-between hover:border-emerald-500/50 transition-all cursor-pointer"
-                >
-                  <img src={prod.image || FALLBACK_IMAGE} alt={prod.name} onError={handleImageError} className="w-full h-20 object-contain mb-2" />
-                  <div>
-                    <h4 className="text-xs font-bold text-white line-clamp-1">{prod.name}</h4>
-                    <p className="text-xs font-black text-emerald-400 mt-0.5">
-                      {formatPrice(prod.priceYER, currency)}
-                    </p>
+          {/* 3D Holographic Sphere Globe View */}
+          <div className="w-full h-full relative z-10 bg-[#03010b] flex items-center justify-center overflow-hidden">
+            <WebGLErrorBoundary
+              fallback={
+                /* CSS 3D Animated Sphere Globe Fallback */
+                <div className="relative w-full h-full flex items-center justify-center bg-[#03010b] overflow-hidden">
+                  {/* Glowing Holographic Sphere Core */}
+                  <div className="relative w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-gradient-to-tr from-cyan-500/20 via-purple-600/30 to-pink-500/20 border border-cyan-500/40 shadow-[0_0_80px_rgba(0,240,255,0.4)] flex items-center justify-center animate-pulse">
+                    <div className="absolute inset-2 rounded-full border border-purple-400/30 animate-spin" style={{ animationDuration: '15s' }} />
+                    <div className="absolute inset-6 rounded-full border border-pink-500/30 animate-spin" style={{ animationDuration: '25s', animationDirection: 'reverse' }} />
+                    <Globe className="w-24 h-24 text-cyan-400 opacity-40 animate-pulse" />
+                    <div className="absolute text-center z-10 px-4">
+                      <span className="text-xs font-black text-white block">كرة عالم المنتجات 🌎</span>
+                      <span className="text-[10px] text-cyan-300">استكشف المنتجات المدارية</span>
+                    </div>
                   </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddToCart(prod, 1);
-                      setToastMsg({ msg: `تمت إضافة ${prod.name} للسلة` });
-                      setTimeout(() => setToastMsg(null), 2500);
-                    }}
-                    className="mt-2 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-1 rounded-xl text-[10px] flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <ShoppingCart className="w-3 h-3" />
-                    <span>أضف للسلة</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            /* 3D WebGL Canvas Scene */
-            <div className="w-full h-full relative z-10 bg-[#03010b]">
-              <WebGLErrorBoundary
-                fallback={
-                  <div className="w-full h-full overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 bg-[#03010b]">
+
+                  {/* Spherical Orbiting Product Floating Nodes */}
+                  <div className="absolute inset-0 p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 z-20 pointer-events-auto bg-black/40 backdrop-blur-xs">
                     {filteredProducts.map((prod) => (
                       <div
                         key={prod.id}
                         onClick={() => handleSelectProduct(prod)}
-                        className="bg-[#0e0a24] border border-white/10 rounded-2xl p-3 flex flex-col justify-between hover:border-emerald-500/50 transition-all cursor-pointer"
+                        className="bg-[#0e0a24]/90 border border-cyan-500/30 hover:border-cyan-400 rounded-2xl p-3 flex flex-col justify-between shadow-[0_0_15px_rgba(0,240,255,0.15)] transition-all cursor-pointer hover:scale-105"
                       >
                         <img src={prod.image || FALLBACK_IMAGE} alt={prod.name} onError={handleImageError} className="w-full h-20 object-contain mb-2" />
                         <div>
@@ -745,15 +736,32 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
                       </div>
                     ))}
                   </div>
-                }
+                </div>
+              }
+            >
+              <Canvas
+                camera={{ position: [0, 0, 8], fov: 45 }}
+                dpr={[1, 1.5]}
+                gl={{ antialias: false, alpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }}
+                onCreated={({ gl }) => {
+                  const canvas = gl.domElement;
+                  if (canvas) {
+                    canvas.addEventListener('webglcontextlost', (e) => {
+                      e.preventDefault();
+                      console.warn('WebGL context lost, maintaining 3D sphere fallback');
+                      setIsWebGLAvailable(false);
+                    });
+                  }
+                }}
+                style={{ width: '100%', height: '100%', background: 'transparent' }}
               >
-                <Canvas
-                  camera={{ position: [0, 0, 8], fov: 45 }}
-                  dpr={[1, 1.5]}
-                  gl={{ antialias: false, alpha: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false }}
-                  style={{ width: '100%', height: '100%', background: 'transparent' }}
-                >
-                  <Suspense fallback={null}>
+                <Suspense fallback={
+                    <Html center>
+                      <div className="bg-[#0e0a26]/90 border border-purple-500/30 text-purple-300 text-xs font-bold px-4 py-2 rounded-2xl backdrop-blur-md animate-pulse">
+                        جاري تجهيز عالم المنتجات...
+                      </div>
+                    </Html>
+                  }>
                     <ambientLight intensity={0.8} />
                     <pointLight position={[10, 10, 10]} intensity={2} color="#00f0ff" />
                     <pointLight position={[-10, -10, -10]} intensity={2} color="#ff007f" />
@@ -794,7 +802,6 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
                 </Canvas>
               </WebGLErrorBoundary>
             </div>
-          )}
 
           {/* Compact Focused Product Showcase Stage Card */}
           <AnimatePresence>

@@ -942,7 +942,7 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
                         <Play className="w-4 h-4 text-purple-400" />
                         <span>عرض الفائدة والتجربة الميدانية</span>
                       </div>
-                      <img src={focusedProduct.image} alt="" className="w-full h-36 object-contain bg-black/40 rounded-2xl p-2 mb-3 border border-white/10" />
+                      <img src={focusedProduct.image || FALLBACK_IMAGE} alt="" onError={handleImageError} className="w-full h-36 object-contain bg-black/40 rounded-2xl p-2 mb-3 border border-white/10" />
                       <div className="space-y-2 text-xs text-gray-300">
                         <div className="flex items-center gap-2 bg-purple-950/40 p-2 rounded-xl border border-purple-500/20">
                           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -1047,7 +1047,7 @@ export const ProductUniverseModal: React.FC<ProductUniverseModalProps> = ({
                       {compareList.map((prod) => (
                         <div key={prod.id} className="bg-black/40 border border-white/10 rounded-2xl p-3 flex flex-col justify-between">
                           <div>
-                            <img src={prod.image} alt="" className="w-full h-24 object-contain mb-2" />
+                            <img src={prod.image || FALLBACK_IMAGE} alt="" onError={handleImageError} className="w-full h-24 object-contain mb-2" />
                             <h4 className="text-xs font-bold text-white line-clamp-1">{prod.name}</h4>
                             <p className="text-xs font-black text-emerald-400 mt-1">
                               {formatPrice(prod.priceYER, currency)}

@@ -320,8 +320,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 style={{ touchAction: 'pan-y' }}
               >
                 <img
-                  src={currentImage}
+                  src={currentImage || FALLBACK_IMAGE}
                   alt={product.name}
+                  onError={(e) => { e.currentTarget.src = FALLBACK_IMAGE; }}
                   className="max-h-full max-w-full object-contain p-2"
                 />
 
@@ -366,8 +367,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                       }`}
                     >
                       <img
-                        src={img}
+                        src={img || FALLBACK_IMAGE}
                         alt=""
+                        onError={(e) => { e.currentTarget.src = FALLBACK_IMAGE; }}
                         className="w-full h-full object-contain p-0.5 bg-[var(--color-surface-1)]"
                       />
                     </button>

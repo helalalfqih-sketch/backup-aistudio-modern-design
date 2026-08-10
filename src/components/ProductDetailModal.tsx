@@ -3,6 +3,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
 import { STORE_INFO } from '../data/mockData';
+
+const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
+const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+  e.currentTarget.src = FALLBACK_IMAGE;
+};
+
 import {
   BarChart,
   Bar,
@@ -342,8 +348,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 />
               ) : (
                 <img
-                  src={activeMedia?.url || product.image}
+                  src={activeMedia?.url || product.image || FALLBACK_IMAGE}
                   alt={product.name}
+                  onError={handleImageError}
                   className="max-h-full max-w-full object-contain transition-all duration-300"
                 />
               )}
@@ -380,7 +387,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           <span className="material-symbols-outlined text-white text-xl">play_circle</span>
                         </div>
                       ) : (
-                        <img src={item.url} alt="" className="w-full h-full object-contain rounded-lg" />
+                        <img src={item.url || FALLBACK_IMAGE} alt="" onError={handleImageError} className="w-full h-full object-contain rounded-lg" />
                       )}
                     </button>
                   );
@@ -681,7 +688,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
               {/* Product Snippet Preview */}
               <div className="flex items-center gap-3 bg-[var(--color-surface-2)]/70 p-3 rounded-2xl border border-[var(--color-border-subtle)]">
-                <img src={product.image} alt={product.name} className="w-12 h-12 object-contain rounded-xl bg-[var(--color-surface-1)] p-1 shrink-0" />
+                <img src={product.image || FALLBACK_IMAGE} alt={product.name} onError={handleImageError} className="w-12 h-12 object-contain rounded-xl bg-[var(--color-surface-1)] p-1 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="font-bold text-xs text-[var(--color-text-primary)] truncate">{product.name}</div>
                   <div className="text-[11px] text-[var(--color-text-secondary)] font-semibold">{formatPrice(product.priceYER, currency)}</div>

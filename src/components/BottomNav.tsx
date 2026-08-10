@@ -8,19 +8,17 @@ interface BottomNavProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
   cartCount: number;
+  onOpenSupport?: () => void;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   setActiveTab,
   cartCount,
+  onOpenSupport,
 }) => {
-  const whatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
-    'السلام عليكم، أود الاستفسار عن منتجات متجر إندكس'
-  )}`;
-
   return (
-    <nav className="fixed bottom-0 left-0 right-0 md:hidden bg-[var(--glass-bg)] backdrop-blur-2xl border-t border-[var(--color-border-default)] z-50 rounded-t-[28px] pb-3 pt-2 px-4 shadow-[var(--shadow-lg)] transition-colors">
+    <nav className="fixed bottom-0 left-0 right-0 md:hidden bg-[var(--glass-bg)] backdrop-blur-2xl border-t border-[var(--color-border-default)] z-50 rounded-t-[28px] pb-[calc(8px+env(safe-area-inset-bottom,0px))] pt-2 px-4 shadow-[var(--shadow-lg)] transition-colors">
       <div className="max-w-md mx-auto flex justify-between items-center relative dir-rtl">
         
         {/* 1. السلة (Cart - Rightmost in RTL) */}
@@ -108,12 +106,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           </span>
         </motion.button>
 
-        {/* 4. واتساب (WhatsApp) */}
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="تواصل عبر واتساب"
+        {/* 4. الدعم / واتساب (WhatsApp Support Hub) */}
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenSupport) onOpenSupport();
+          }}
+          aria-label="تواصل عبر مركز المساعدة"
           className="flex flex-col items-center justify-center min-w-[56px] py-1 transition-all cursor-pointer group relative"
         >
           <div className="relative">
@@ -121,9 +120,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-400 rounded-full" />
           </div>
           <span className="text-[11px] font-bold mt-1 text-[var(--color-text-muted)] group-hover:text-emerald-400 transition-colors">
-            واتساب
+            الدعم
           </span>
-        </a>
+        </button>
 
         {/* 5. حسابي (Account - Leftmost in RTL) */}
         <motion.button

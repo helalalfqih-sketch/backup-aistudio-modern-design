@@ -1682,7 +1682,10 @@ export const CinematicProductDeconstruction: React.FC<CinematicProps> = ({
           <span className="text-[10px] font-mono text-purple-300">اختر طبقة للفحص</span>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 dir-rtl">
+        <div
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 dir-rtl"
+          style={{ touchAction: 'pan-x pan-y', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        >
           {layers.map((layer) => {
             const isSel = selectedLayer?.id === layer.id;
             return (

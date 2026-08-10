@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Product,
   CartItem,
@@ -15,7 +16,7 @@ import { Header } from './components/Header';
 import { ShippingBanner } from './components/ShippingBanner';
 import { AISearchSection } from './components/AISearchSection';
 import { HeroCarousel } from './components/HeroCarousel';
-import { CategoryBar } from './components/CategoryBar';
+import { CategoryBar, PriceRangePreset } from './components/CategoryBar';
 import { BestOffersSection } from './components/BestOffersSection';
 import { ProductCard } from './components/ProductCard';
 import { TrustBar } from './components/TrustBar';
@@ -24,6 +25,7 @@ import { StoreFooter } from './components/StoreFooter';
 import { BottomNav } from './components/BottomNav';
 import { AmbientBackground } from './components/AmbientBackground';
 import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
+import { PerformanceMonitor } from './components/PerformanceMonitor';
 import {
   ProductCardSkeleton,
   HeroCarouselSkeleton,
@@ -41,6 +43,13 @@ import { WishlistDrawer } from './components/WishlistDrawer';
 import { ProductCompareModal } from './components/ProductCompareModal';
 import { ToastNotification } from './components/ToastNotification';
 import { CinematicProductDeconstruction } from './components/CinematicProductDeconstruction';
+import { DiscoveryStrip } from './components/DiscoveryStrip';
+import { RecentlyViewedStrip } from './components/RecentlyViewedStrip';
+import { ProductStoryModal } from './components/ProductStoryModal';
+import { ProductUniverseModal } from './components/ProductUniverseModal';
+import { CustomerSupportHub, SupportContext } from './components/CustomerSupportHub';
+import { IndexesEvolutionStudio } from './components/evolution-studio/IndexesEvolutionStudio';
+import { saveLocalCart } from './lib/persistentCart';
 import { X, SlidersHorizontal } from 'lucide-react';
 
 export default function App() {
@@ -70,11 +79,16 @@ export default function App() {
   // State
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
+  const [isEvolutionStudioOpen, setIsEvolutionStudioOpen] = useState<boolean>(false);
+  const [isBoostActive, setIsBoostActive] = useState<boolean>(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [currency, setCurrency] = useState<Currency>('YER');
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [sortBy, setSortBy] = useState<SortOption>('default');
+  const [priceRange, setPriceRange] = useState<PriceRangePreset>('all');
+  const [customMinPrice, setCustomMinPrice] = useState<number | undefined>(undefined);
+  const [customMaxPrice, setCustomMaxPrice] = useState<number | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isFirestoreConnected, setIsFirestoreConnected] = useState<boolean>(false);
 
@@ -169,16 +183,65 @@ export default function App() {
 
   // Modal / Drawer States
   const [selectedProductModal, setSelectedProductModal] = useState<Product | null>(null);
+  const [storyProduct, setStoryProduct] = useState<Product | null>(null);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [isTrackerModalOpen, setIsTrackerModalOpen] = useState(false);
+  const [trackerOrderNumber, setTrackerOrderNumber] = useState<string | undefined>(undefined);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState(false);
   const [isAccountDrawerOpen, setIsAccountDrawerOpen] = useState(false);
   const [isWishlistDrawerOpen, setIsWishlistDrawerOpen] = useState(false);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isDeconstructionOpen, setIsDeconstructionOpen] = useState(false);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
+  const [isUniverseOpen, setIsUniverseOpen] = useState(false);
+
+  const activeSupportContext: SupportContext = useMemo(() => {
+    if (isCheckoutModalOpen) return 'checkout';
+    if (isCartDrawerOpen) return 'cart';
+    if (selectedProductModal) {
+      if (!selectedProductModal.inStock || selectedProductModal.stockCount === 0) return 'unavailable';
+      return 'product';
+    }
+    if (isAccountDrawerOpen || isTrackerModalOpen) return 'account';
+    return 'home';
+  }, [isCheckoutModalOpen, isCartDrawerOpen, selectedProductModal, isAccountDrawerOpen, isTrackerModalOpen]);
 
   const [appliedCouponDiscount, setAppliedCouponDiscount] = useState(0);
+  const [discoveryFilter, setDiscoveryFilter] = useState<string | null>(null);
+
+  // Recently Viewed LocalStorage State
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('indexes_store_recently_viewed');
+      return saved ? JSON.parse(saved) : [];
+    } catch (err) {
+      return [];
+    }
+  });
+
+  const handleSelectProductWithHistory = (prod: Product) => {
+    setSelectedProductModal(prod);
+    setRecentlyViewedIds((prev) => {
+      const next = [prod.id, ...prev.filter((id) => id !== prod.id)].slice(0, 8);
+      try {
+        localStorage.setItem('indexes_store_recently_viewed', JSON.stringify(next));
+      } catch (err) {}
+      return next;
+    });
+  };
+
+  const handleClearRecentlyViewed = () => {
+    setRecentlyViewedIds([]);
+    try {
+      localStorage.removeItem('indexes_store_recently_viewed');
+    } catch (err) {}
+  };
+
+  // Auto-sync cart to localStorage
+  useEffect(() => {
+    saveLocalCart(cartItems);
+  }, [cartItems]);
 
   // Global Keyboard Shortcuts (Esc to close open modals, 'C' / 'c' to open Cart Drawer)
   useEffect(() => {
@@ -227,6 +290,32 @@ export default function App() {
     [products]
   );
 
+  const recentlyViewedProducts = useMemo(
+    () =>
+      recentlyViewedIds
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p)),
+    [recentlyViewedIds, products]
+  );
+
+  const handleSelectDiscoveryOption = (type: string) => {
+    setDiscoveryFilter(type);
+    if (type === 'best-selling') {
+      setSortBy('best-selling');
+    } else if (type === 'newest') {
+      setSortBy('newest');
+    } else if (type === 'gift') {
+      setSelectedCategory('watches');
+    } else if (type === 'home') {
+      setSelectedCategory('home');
+    } else if (type === 'budget') {
+      setSortBy('price-low');
+    } else if (type === 'surprise') {
+      const randomProd = products[Math.floor(Math.random() * products.length)];
+      if (randomProd) handleSelectProductWithHistory(randomProd);
+    }
+  };
+
   const filteredProducts = useMemo(() => {
     let list = products.filter((p) => {
       const matchCategory =
@@ -236,7 +325,24 @@ export default function App() {
         p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         p.subtitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
         p.description.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchCategory && matchSearch;
+      
+      let matchPrice = true;
+      if (priceRange === 'under-20k') {
+        matchPrice = p.priceYER <= 20000;
+      } else if (priceRange === '20k-50k') {
+        matchPrice = p.priceYER >= 20000 && p.priceYER <= 50000;
+      } else if (priceRange === 'over-50k') {
+        matchPrice = p.priceYER >= 50000;
+      } else if (priceRange === 'custom') {
+        if (customMinPrice !== undefined && !isNaN(customMinPrice)) {
+          matchPrice = matchPrice && p.priceYER >= customMinPrice;
+        }
+        if (customMaxPrice !== undefined && !isNaN(customMaxPrice)) {
+          matchPrice = matchPrice && p.priceYER <= customMaxPrice;
+        }
+      }
+
+      return matchCategory && matchSearch && matchPrice;
     });
 
     switch (sortBy) {
@@ -252,7 +358,7 @@ export default function App() {
       default:
         return list;
     }
-  }, [products, selectedCategory, searchQuery, sortBy]);
+  }, [products, selectedCategory, searchQuery, sortBy, priceRange, customMinPrice, customMaxPrice]);
 
   // Handlers
   const handleToggleFavorite = (product: Product) => {
@@ -377,8 +483,33 @@ export default function App() {
         ) : (
           <HeroCarousel
             onSelectCategory={handleSelectCategoryWithLoading}
-            onSelectProduct={(prod) => setSelectedProductModal(prod)}
+            onSelectProduct={(prod) => handleSelectProductWithHistory(prod)}
             onOpenDeconstruction={() => setIsDeconstructionOpen(true)}
+            onOpenUniverse={() => setIsUniverseOpen(true)}
+          />
+        )}
+
+        {/* Discovery Intent Strip: ماذا تبحث عنه اليوم؟ */}
+        <DiscoveryStrip
+          onSelectDiscoveryOption={handleSelectDiscoveryOption}
+          activeFilter={discoveryFilter}
+          onResetFilter={() => {
+            setDiscoveryFilter(null);
+            setSortBy('default');
+            setSelectedCategory('all');
+            setPriceRange('all');
+            setCustomMinPrice(undefined);
+            setCustomMaxPrice(undefined);
+          }}
+        />
+
+        {/* Recently Viewed Strip: تابع من حيث توقفت */}
+        {recentlyViewedProducts.length > 0 && (
+          <RecentlyViewedStrip
+            products={recentlyViewedProducts}
+            currency={currency}
+            onSelectProduct={(prod) => handleSelectProductWithHistory(prod)}
+            onClearHistory={handleClearRecentlyViewed}
           />
         )}
 
@@ -388,6 +519,14 @@ export default function App() {
           onSelectCategory={handleSelectCategoryWithLoading}
           selectedSort={sortBy}
           onSelectSort={(sortOption) => setSortBy(sortOption)}
+          selectedPriceRange={priceRange}
+          onSelectPriceRange={(range, minVal, maxVal) => {
+            setPriceRange(range);
+            setCustomMinPrice(minVal);
+            setCustomMaxPrice(maxVal);
+          }}
+          customMinPrice={customMinPrice}
+          customMaxPrice={customMaxPrice}
         />
 
         {/* 5. Best Offers Section (أفضل العروض 🔥) */}
@@ -398,7 +537,7 @@ export default function App() {
             favorites={favorites}
             isLoading={isLoading}
             onToggleFavorite={handleToggleFavorite}
-            onAddToCart={(prod) => handleAddToCart(prod, 1)}
+            onAddToCart={(prod, col) => handleAddToCart(prod, 1, col)}
             onSelectProduct={(prod) => setSelectedProductModal(prod)}
             onViewAll={() => handleSelectCategoryWithLoading('all')}
           />
@@ -488,8 +627,8 @@ export default function App() {
                   currency={currency}
                   isFavorite={favorites.includes(product.id)}
                   onToggleFavorite={handleToggleFavorite}
-                  onAddToCart={(prod) => handleAddToCart(prod, 1)}
-                  onSelectProduct={(prod) => setSelectedProductModal(prod)}
+                  onAddToCart={(prod, col) => handleAddToCart(prod, 1, col)}
+                  onSelectProduct={(prod) => handleSelectProductWithHistory(prod)}
                   variant="grid"
                 />
               ))}
@@ -511,14 +650,45 @@ export default function App() {
         />
       </main>
 
-      {/* 12. Bottom Navigation Bar */}
+      {/* 12. Floating Support Trigger Button */}
+      <FloatingWhatsAppButton
+        isOpen={isSupportOpen}
+        onToggle={() => setIsSupportOpen(!isSupportOpen)}
+      />
+
+      {/* 13. Bottom Navigation Bar */}
       <BottomNav
         activeTab={activeTab}
         setActiveTab={handleBottomNavTabChange}
         cartCount={totalCartCount}
+        onOpenSupport={() => setIsSupportOpen(true)}
       />
 
       {/* --- Modals & Slide-overs --- */}
+      <ProductUniverseModal
+        isOpen={isUniverseOpen}
+        onClose={() => setIsUniverseOpen(false)}
+        products={products}
+        currency={currency}
+        favorites={favorites}
+        onToggleFavorite={handleToggleFavorite}
+        onAddToCart={(prod, qty) => handleAddToCart(prod, qty)}
+        onSelectProductDetails={(prod) => setSelectedProductModal(prod)}
+        onOpenStory={(prod) => setStoryProduct(prod)}
+        onOpenCart={() => setIsCartDrawerOpen(true)}
+      />
+
+      <CustomerSupportHub
+        isOpen={isSupportOpen}
+        onClose={() => setIsSupportOpen(false)}
+        activeContext={activeSupportContext}
+        currentProduct={selectedProductModal}
+        cartItems={cartItems}
+        currency={currency}
+        lastOrderRef={userOrders.length > 0 ? userOrders[0].id : null}
+        onOpenTracker={() => setIsTrackerModalOpen(true)}
+        onOpenSearch={() => setActiveTab('search')}
+      />
 
       {/* Product Details Modal */}
       <ProductDetailModal
@@ -526,6 +696,7 @@ export default function App() {
         currency={currency}
         isFavorite={selectedProductModal ? favorites.includes(selectedProductModal.id) : false}
         onClose={() => setSelectedProductModal(null)}
+        onOpenStory={(prod) => setStoryProduct(prod)}
         onAddToCart={(prod, qty, col) => {
           handleAddToCart(prod, qty, col);
           showToast(`تمت إضافة ${prod.name} إلى السلة بنجاح 🛒`);
@@ -548,19 +719,34 @@ export default function App() {
       />
 
       {/* Cinematic 3D Product Deconstruction Modal */}
-      {isDeconstructionOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/90 backdrop-blur-xl animate-fadeIn">
-          <div className="relative w-full max-w-6xl max-h-[96vh]">
-            <CinematicProductDeconstruction
-              onClose={() => setIsDeconstructionOpen(false)}
-              productName={selectedProductModal?.name || 'ساعة ذكية AMOLED Ultra 8'}
-              productImage={selectedProductModal?.image}
-              category={selectedProductModal?.category}
-              product={selectedProductModal || undefined}
-            />
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {isDeconstructionOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[110] flex items-center justify-center p-2 sm:p-6 bg-black/90 backdrop-blur-xl"
+            onClick={() => setIsDeconstructionOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 40, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 40, scale: 0.96 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-6xl max-h-[96vh]"
+            >
+              <CinematicProductDeconstruction
+                onClose={() => setIsDeconstructionOpen(false)}
+                productName={selectedProductModal?.name || 'ساعة ذكية AMOLED Ultra 8'}
+                productImage={selectedProductModal?.image}
+                category={selectedProductModal?.category}
+                product={selectedProductModal || undefined}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Cart Slide-over Drawer */}
       <CartDrawer
@@ -585,14 +771,22 @@ export default function App() {
         currency={currency}
         couponDiscountPercent={appliedCouponDiscount}
         onOrderPlaced={handleOrderPlaced}
+        onOpenOrderTracker={(orderNum) => {
+          setTrackerOrderNumber(orderNum);
+          setIsTrackerModalOpen(true);
+        }}
       />
 
       {/* Order Tracker Modal */}
       <OrderTrackerModal
         isOpen={isTrackerModalOpen}
-        onClose={() => setIsTrackerModalOpen(false)}
+        onClose={() => {
+          setIsTrackerModalOpen(false);
+          setTrackerOrderNumber(undefined);
+        }}
         allOrders={userOrders}
         currency={currency}
+        initialOrderNumber={trackerOrderNumber}
       />
 
       {/* Notifications Modal */}
@@ -609,11 +803,14 @@ export default function App() {
         onClose={() => setIsAccountDrawerOpen(false)}
         currency={currency}
         onSelectCurrency={setCurrency}
-        userOrders={userOrders}
         favoritesCount={favorites.length}
         onOpenWishlist={() => setIsWishlistDrawerOpen(true)}
-        onOpenTracker={() => setIsTrackerModalOpen(true)}
+        onOpenTrackerForOrder={(orderNum) => {
+          setTrackerOrderNumber(orderNum);
+          setIsTrackerModalOpen(true);
+        }}
         onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenEvolutionStudio={() => setIsEvolutionStudioOpen(true)}
       />
 
       {/* Admin Panel Modal */}
@@ -623,6 +820,21 @@ export default function App() {
           orders={userOrders}
           currency={currency}
           onClose={() => setIsAdminOpen(false)}
+          onOpenEvolutionStudio={() => setIsEvolutionStudioOpen(true)}
+        />
+      )}
+
+      {/* Indexes Evolution Studio AI Visual Editor Modal */}
+      {isEvolutionStudioOpen && (
+        <IndexesEvolutionStudio
+          products={products}
+          onClose={() => setIsEvolutionStudioOpen(false)}
+          onApplyDraftToStore={(draft) => {
+            // Apply draft tokens dynamically to store
+            if (draft.designTokens.colorPrimary) {
+              document.documentElement.style.setProperty('--color-primary', draft.designTokens.colorPrimary);
+            }
+          }}
         />
       )}
 
@@ -659,6 +871,27 @@ export default function App() {
         onAddToCart={(p, qty) => {
           handleAddToCart(p, qty);
           showToast(`تمت إضافة ${p.name} إلى السلة بنجاح 🛒`);
+        }}
+      />
+
+      {/* Product Story Preview Modal */}
+      <ProductStoryModal
+        product={storyProduct}
+        currency={currency}
+        isOpen={Boolean(storyProduct)}
+        onClose={() => setStoryProduct(null)}
+        onAddToCart={(p) => {
+          handleAddToCart(p, 1);
+          showToast(`تمت إضافة ${p.name} إلى السلة بنجاح 🛒`);
+        }}
+      />
+
+      {/* Real-time Performance & Memory Monitor */}
+      <PerformanceMonitor
+        isBoostActive={isBoostActive}
+        onBoostPerformance={() => {
+          setIsBoostActive((prev) => !prev);
+          showToast(!isBoostActive ? 'تم تفعيل تسريع 60 FPS Lock ⚡' : 'تم العودة للأداء الافتراضي');
         }}
       />
       </div>

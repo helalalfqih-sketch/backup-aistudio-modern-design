@@ -10,7 +10,7 @@ interface BestOffersSectionProps {
   favorites: string[];
   isLoading: boolean;
   onToggleFavorite: (product: Product) => void;
-  onAddToCart: (product: Product) => void;
+  onAddToCart: (product: Product, selectedColor?: string) => void;
   onSelectProduct: (product: Product) => void;
   onViewAll: () => void;
 }
@@ -80,6 +80,7 @@ export const BestOffersSection: React.FC<BestOffersSectionProps> = ({
 
   // Mouse drag handlers for desktop drag-to-scroll
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     const el = scrollRef.current;
     if (!el) return;
 
@@ -94,11 +95,12 @@ export const BestOffersSection: React.FC<BestOffersSectionProps> = ({
     const el = scrollRef.current;
     if (!el) return;
 
-    e.preventDefault();
     const x = e.pageX - el.offsetLeft;
     const walk = (x - startX) * 1.5; // Drag speed multiplier
-    setDraggedDistance(Math.abs(walk));
-    el.scrollLeft = scrollLeft - walk;
+    if (Math.abs(walk) > 3) {
+      setDraggedDistance(Math.abs(walk));
+      el.scrollLeft = scrollLeft - walk;
+    }
   };
 
   const handleMouseUpOrLeave = () => {
@@ -127,7 +129,7 @@ export const BestOffersSection: React.FC<BestOffersSectionProps> = ({
   };
 
   return (
-    <section className="py-3 relative select-none">
+    <section className="py-3 relative">
       {/* Header with Flash Deal Badge & Live Countdown Timer */}
       <div className="px-4 sm:px-6 flex flex-wrap justify-between items-center gap-2 mb-3 dir-rtl">
         <div className="flex items-center gap-3">
@@ -187,10 +189,10 @@ export const BestOffersSection: React.FC<BestOffersSectionProps> = ({
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUpOrLeave}
           onMouseLeave={handleMouseUpOrLeave}
-          className={`px-4 sm:px-8 flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar snap-x pb-3 pt-1 touch-pan-x cursor-grab ${
+          className={`px-4 sm:px-8 flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar snap-x pb-3 pt-1 cursor-grab ${
             isDragging ? 'cursor-grabbing select-none snap-none' : 'scroll-smooth'
           }`}
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', touchAction: 'pan-x pan-y' }}
         >
           {isLoading
             ? [1, 2, 3, 4, 5].map((idx) => (
@@ -216,7 +218,7 @@ export const BestOffersSection: React.FC<BestOffersSectionProps> = ({
                     currency={currency}
                     isFavorite={favorites.includes(product.id)}
                     onToggleFavorite={onToggleFavorite}
-                    onAddToCart={(prod) => onAddToCart(prod)}
+                    onAddToCart={(prod, col) => onAddToCart(prod, col)}
                     onSelectProduct={(prod) => {
                       if (draggedDistance <= 8) {
                         onSelectProduct(prod);

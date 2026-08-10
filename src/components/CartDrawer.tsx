@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CartItem, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
 import { STORE_INFO } from '../data/mockData';
-import { ShoppingCart, X, Trash2, Plus, Minus, Tag, ArrowLeft, Truck, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ShoppingCart, X, Trash2, Plus, Minus, Tag, ArrowLeft, Truck, Sparkles, CheckCircle2, Share2 } from 'lucide-react';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -13,6 +13,7 @@ interface CartDrawerProps {
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onRemoveItem: (productId: string) => void;
   onCheckout: (couponDiscountPercent: number) => void;
+  onOpenShareCart?: () => void;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -23,6 +24,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onUpdateQuantity,
   onRemoveItem,
   onCheckout,
+  onOpenShareCart,
 }) => {
   const [coupon, setCoupon] = useState('');
   const [couponDiscount, setCouponDiscount] = useState(0);
@@ -70,7 +72,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex justify-end bg-black/80 backdrop-blur-md dir-rtl"
+          className="fixed inset-0 z-[100] flex justify-end bg-black/80 backdrop-blur-md dir-rtl"
         >
           {/* Backdrop click to close */}
           <div className="flex-1 cursor-pointer" onClick={onClose} />
@@ -99,13 +101,26 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
                 </div>
 
-                <button
-                  onClick={onClose}
-                  aria-label="إغلاق السلة"
-                  className="w-9 h-9 rounded-2xl bg-[var(--color-surface-2)] border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {onOpenShareCart && (
+                    <button
+                      onClick={onOpenShareCart}
+                      aria-label="مشاركة أو استعادة السلة"
+                      title="حفظ ومشاركة السلة"
+                      className="w-9 h-9 rounded-2xl bg-[#2F6BFF]/10 border border-[#2F6BFF]/30 flex items-center justify-center text-[#2F6BFF] hover:bg-[#2F6BFF]/20 transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  <button
+                    onClick={onClose}
+                    aria-label="إغلاق السلة"
+                    className="w-9 h-9 rounded-2xl bg-[var(--color-surface-2)] border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               {/* Free Shipping Progress Indicator */}

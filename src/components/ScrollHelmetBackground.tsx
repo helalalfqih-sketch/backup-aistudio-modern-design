@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 export const ScrollHelmetBackground: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [scrollProgress, setScrollProgress] = useState<number>(0);
+  const scrollProgressRef = useRef<number>(0);
   const mousePos = useRef<{ x: number; y: number; targetX: number; targetY: number }>({
     x: 0,
     y: 0,
@@ -10,14 +10,18 @@ export const ScrollHelmetBackground: React.FC = () => {
     targetY: 0,
   });
 
-  // Scroll listener
+  // Scroll listener (updates ref without triggering React re-renders)
   useEffect(() => {
     const handleScroll = () => {
       const scrollTop = window.scrollY || document.documentElement.scrollTop;
       const docHeight =
         document.documentElement.scrollHeight - document.documentElement.clientHeight;
       const progress = docHeight > 0 ? Math.min(Math.max(scrollTop / docHeight, 0), 1) : 0;
-      setScrollProgress(progress);
+      scrollProgressRef.current = progress;
+      if (canvasRef.current) {
+        const canvasOpacity = Math.max(0.08, 0.35 - progress * 0.8);
+        canvasRef.current.style.opacity = canvasOpacity.toString();
+      }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -74,14 +78,13 @@ export const ScrollHelmetBackground: React.FC = () => {
       time += 0.018;
       const w = canvas.width;
       const h = canvas.height;
+      const p = scrollProgressRef.current;
 
       // Smooth mouse interpolation (ease-out)
       mousePos.current.x += (mousePos.current.targetX - mousePos.current.x) * 0.05;
       mousePos.current.y += (mousePos.current.targetY - mousePos.current.y) * 0.05;
 
       ctx.clearRect(0, 0, w, h);
-
-      const p = scrollProgress;
 
       // --- 1. DRAW FLOATING NEON PARTICLES FIELD ---
       particles.forEach((pt) => {
@@ -349,16 +352,15 @@ export const ScrollHelmetBackground: React.FC = () => {
       cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', resizeCanvas);
     };
-  }, [scrollProgress]);
-
-  const canvasOpacity = Math.max(0.08, 0.35 - scrollProgress * 0.8);
+  }, []);
 
   return (
     <canvas
       ref={canvasRef}
-      style={{ opacity: canvasOpacity }}
+      style={{ opacity: 0.35 }}
       className="fixed inset-0 pointer-events-none z-0 mix-blend-screen transition-opacity duration-300"
     />
   );
 };
+
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
 import { STORE_INFO } from '../data/mockData';
@@ -86,6 +87,7 @@ interface ProductDetailModalProps {
   onToggleFavorite: (product: Product) => void;
   onAddToCompare?: (product: Product) => void;
   onOpenDeconstruction?: () => void;
+  onOpenStory?: (product: Product) => void;
 }
 
 interface MediaItem {
@@ -103,6 +105,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onToggleFavorite,
   onAddToCompare,
   onOpenDeconstruction,
+  onOpenStory,
 }) => {
   const [quantity, setQuantity] = useState(1);
   const [selectedMediaIndex, setSelectedMediaIndex] = useState(0);
@@ -240,17 +243,26 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const directWhatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${directWhatsappText}`;
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="product-modal-title"
-    >
-      <div 
-        onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--color-surface-1)] border border-[var(--color-border-default)] rounded-[28px] sm:rounded-[32px] w-full max-w-3xl max-h-[92vh] overflow-y-auto no-scrollbar relative shadow-2xl p-5 sm:p-8 dir-rtl"
-      >
+    <AnimatePresence>
+      {product && (
+        <motion.div 
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md"
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-modal-title"
+        >
+          <motion.div 
+            initial={{ opacity: 0, y: 40, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 40, scale: 0.96 }}
+            transition={{ type: "spring", damping: 25, stiffness: 300 }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[var(--color-surface-1)] border border-[var(--color-border-default)] rounded-[28px] sm:rounded-[32px] w-full max-w-3xl max-h-[92vh] overflow-y-auto no-scrollbar relative shadow-2xl p-5 sm:p-8 dir-rtl"
+          >
         {/* Floating Controls Bar */}
         <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-30 pointer-events-none">
           {/* Close Button */}
@@ -264,6 +276,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
           {/* Actions Group: Copy Link, Share & Favorite */}
           <div className="flex items-center gap-2 pointer-events-auto">
+            {onOpenStory && (
+              <button
+                onClick={() => onOpenStory(product)}
+                className="bg-[#2F6BFF]/15 border border-[#2F6BFF]/30 text-[#2F6BFF] hover:bg-[#2F6BFF] hover:text-white px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
+                title="شاهد المنتج برؤية تفاعلية"
+              >
+                <span className="material-symbols-outlined text-[16px]">play_circle</span>
+                <span>شاهد المنتج</span>
+              </button>
+            )}
+
             {/* Copy Link Quick Button */}
             <button
               onClick={handleCopyLink}
@@ -335,7 +358,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
             {/* Gallery Thumbnails Rail */}
             {mediaList.length > 1 && (
-              <div className="flex items-center gap-2.5 mt-3 overflow-x-auto w-full pb-1 no-scrollbar">
+              <div
+                className="flex items-center gap-2.5 mt-3 overflow-x-auto w-full pb-1 no-scrollbar"
+                style={{ touchAction: 'pan-x pan-y', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              >
                 {mediaList.map((item, idx) => {
                   const isSelected = selectedMediaIndex === idx;
                   return (
@@ -472,17 +498,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     disabled={quantity <= 1}
                     aria-label="تقليل الكمية"
-                    className="w-9 h-9 rounded-xl bg-[var(--color-surface-1)] border border-[var(--color-border-default)] text-[var(--color-text-primary)] font-bold flex items-center justify-center hover:bg-[#2F6BFF] hover:text-white hover:border-[#2F6BFF] transition-colors cursor-pointer disabled:opacity-40"
+                    className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-[var(--color-surface-1)] border border-[var(--color-border-default)] text-[var(--color-text-primary)] font-bold flex items-center justify-center hover:bg-[#2F6BFF] hover:text-white hover:border-[#2F6BFF] transition-colors cursor-pointer disabled:opacity-40 active:scale-95 text-lg"
                   >
                     -
                   </button>
-                  <span className="text-[var(--color-text-primary)] font-bold text-base sm:text-lg min-w-[24px] text-center">
+                  <span className="text-[var(--color-text-primary)] font-bold text-base sm:text-lg min-w-[28px] text-center">
                     {quantity}
                   </span>
                   <button
                     onClick={() => setQuantity((q) => q + 1)}
                     aria-label="زيادة الكمية"
-                    className="w-9 h-9 rounded-xl bg-[var(--color-surface-1)] border border-[var(--color-border-default)] text-[var(--color-text-primary)] font-bold flex items-center justify-center hover:bg-[#2F6BFF] hover:text-white hover:border-[#2F6BFF] transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-[var(--color-surface-1)] border border-[var(--color-border-default)] text-[var(--color-text-primary)] font-bold flex items-center justify-center hover:bg-[#2F6BFF] hover:text-white hover:border-[#2F6BFF] transition-colors cursor-pointer active:scale-95 text-lg"
                   >
                     +
                   </button>
@@ -526,24 +552,24 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
                 </div>
 
-                <div className="w-full h-40 dir-ltr pt-1">
+                <div className="w-full h-44 dir-ltr pt-1">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={ratingData}
                       layout="vertical"
-                      margin={{ top: 2, right: 12, left: 0, bottom: 2 }}
+                      margin={{ top: 10, right: 20, left: 0, bottom: 0 }}
                     >
                       <XAxis type="number" hide />
                       <YAxis
                         dataKey="star"
                         type="category"
-                        tick={{ fill: 'var(--color-text-secondary)', fontSize: 11, fontWeight: 600 }}
+                        tick={{ fill: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}
                         axisLine={false}
                         tickLine={false}
-                        width={52}
+                        width={65}
                       />
                       <Tooltip content={<CustomRatingTooltip />} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} />
-                      <Bar dataKey="count" radius={[0, 6, 6, 0]} barSize={12}>
+                      <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={12}>
                         {ratingData.map((entry, index) => (
                           <Cell key={`star-cell-${index}`} fill={entry.fill} />
                         ))}
@@ -726,7 +752,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             </div>
           </div>
         )}
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

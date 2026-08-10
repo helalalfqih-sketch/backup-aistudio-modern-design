@@ -6,11 +6,11 @@ import {
   addDoc,
   doc,
   setDoc,
+  getDoc,
   onSnapshot,
   query,
   orderBy,
-  serverTimestamp,
-  getDocFromServer
+  serverTimestamp
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { PRODUCTS, MOCK_ORDERS } from '../data/mockData';
@@ -47,13 +47,14 @@ export interface FirestoreErrorInfo {
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errMessage = error instanceof Error ? error.message : String(error);
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: errMessage,
     authInfo: {},
     operationType,
     path,
   };
-  console.warn(`[Firestore Error - ${operationType} on ${path}]:`, errInfo.error);
+  console.warn(`[Firestore Notice - ${operationType} on ${path}]:`, errMessage);
   return errInfo;
 }
 
@@ -66,7 +67,7 @@ async function testFirestoreConnection() {
       setTimeout(() => reject(new Error('Connection timeout - client operating in local mode')), 3000)
     );
     await Promise.race([
-      getDocFromServer(doc(db, 'test', 'connection')),
+      getDoc(doc(db, 'test', 'connection')),
       timeoutPromise
     ]);
   } catch (error) {

@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState, Suspense, Component, ErrorInfo, ReactNode } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { useMemo, useRef, useState, useEffect, Suspense, Component, ErrorInfo, ReactNode } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Sparkles, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import { motion, AnimatePresence } from 'motion/react';
 import { Product } from '../types';
+import { useLiteMode } from '../lib/liteMode';
 
 interface HolographicGlobeProps {
   products?: Product[];
@@ -57,11 +58,17 @@ const PRODUCT_COORDS = [
 ];
 
 // Dense Photorealistic CGI Particle Sphere Component
-const ParticleSphere: React.FC = () => {
+const ParticleSphere: React.FC<{ isPaused?: boolean }> = ({ isPaused = false }) => {
   const pointsRef = useRef<THREE.Points>(null);
   const coreRef = useRef<THREE.Points>(null);
   const ring1Ref = useRef<THREE.Mesh>(null);
   const ring2Ref = useRef<THREE.Mesh>(null);
+
+  // Check prefers-reduced-motion
+  const prefersReducedMotion = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
 
   // Create smooth round glowing point texture
   const particleTexture = useMemo(() => {
@@ -83,9 +90,10 @@ const ParticleSphere: React.FC = () => {
     return texture;
   }, []);
 
-  // Generate 2,800 outer glowing particles using Fibonacci distribution
+  // Generate outer glowing particles using Fibonacci distribution for fast rendering
   const { positions, colors } = useMemo(() => {
-    const count = 2800;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    const count = isMobile ? 1200 : 1800;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
 
@@ -102,7 +110,6 @@ const ParticleSphere: React.FC = () => {
       const radiusAtY = Math.sqrt(1 - y * y);
       const theta = (2 * Math.PI * i) / phi;
 
-      // Volumetric radial variation
       const jitter = (Math.random() - 0.5) * 0.12;
       const r = radius + jitter;
 
@@ -114,8 +121,7 @@ const ParticleSphere: React.FC = () => {
       pos[i * 3 + 1] = yPos;
       pos[i * 3 + 2] = z;
 
-      // Color interpolation: top = Cyan (#00f0ff), middle = Magenta (#ff007f), bottom = Violet (#a855f7)
-      const t = (y + 1) / 2; // 0 to 1
+      const t = (y + 1) / 2;
       if (t > 0.5) {
         tempColor.copy(cyan).lerp(magenta, (t - 0.5) * 2);
       } else {
@@ -130,9 +136,10 @@ const ParticleSphere: React.FC = () => {
     return { positions: pos, colors: col };
   }, []);
 
-  // Hollow Core Particle Sphere Cloud (1,200 stardust particles)
+  // Hollow Core Particle Sphere Cloud
   const corePositions = useMemo(() => {
-    const count = 1200;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    const count = isMobile ? 600 : 800;
     const pos = new Float32Array(count * 3);
     const phi = (1 + Math.sqrt(5)) / 2;
     const radius = 1.35;
@@ -149,8 +156,10 @@ const ParticleSphere: React.FC = () => {
     return pos;
   }, []);
 
-  // Continuous rotation & pulsing animation
+  // Calm, steady rotation animation with pause on touch/hover & prefers-reduced-motion support
   useFrame((state, delta) => {
+    if (isPaused || prefersReducedMotion) return;
+
     if (pointsRef.current) {
       pointsRef.current.rotation.y += delta * 0.15;
     }
@@ -159,12 +168,12 @@ const ParticleSphere: React.FC = () => {
       coreRef.current.rotation.x += delta * 0.05;
     }
     if (ring1Ref.current) {
-      ring1Ref.current.rotation.z += delta * 0.22;
+      ring1Ref.current.rotation.z += delta * 0.18;
       ring1Ref.current.rotation.x += delta * 0.06;
     }
     if (ring2Ref.current) {
-      ring2Ref.current.rotation.z -= delta * 0.18;
-      ring2Ref.current.rotation.y += delta * 0.1;
+      ring2Ref.current.rotation.z -= delta * 0.15;
+      ring2Ref.current.rotation.y += delta * 0.08;
     }
   });
 
@@ -354,6 +363,80 @@ const HolographicFallback: React.FC<{
   );
 };
 
+// Smart Touch-Aware OrbitControls to allow smooth vertical page scrolling on touch devices
+interface SmartOrbitControlsProps {
+  autoRotate?: boolean;
+  autoRotateSpeed?: number;
+  enableZoom?: boolean;
+  enablePan?: boolean;
+  rotateSpeed?: number;
+}
+
+const SmartOrbitControls: React.FC<SmartOrbitControlsProps> = (props) => {
+  const controlsRef = useRef<any>(null);
+  const { gl } = useThree();
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    if (!canvas) return;
+
+    // Set touchAction to pan-y so browser native vertical scroll is prioritized
+    canvas.style.touchAction = 'pan-y';
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let isVerticalScroll = false;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        isVerticalScroll = false;
+        if (controlsRef.current) {
+          controlsRef.current.enabled = true;
+        }
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 1 && !isVerticalScroll) {
+        const deltaX = Math.abs(e.touches[0].clientX - touchStartX);
+        const deltaY = Math.abs(e.touches[0].clientY - touchStartY);
+
+        // If swipe gesture is predominantly vertical (> deltaX and > 5px threshold),
+        // disable OrbitControls touch capture so the browser scrolls the page
+        if (deltaY > deltaX && deltaY > 5) {
+          isVerticalScroll = true;
+          if (controlsRef.current) {
+            controlsRef.current.enabled = false;
+          }
+        }
+      }
+    };
+
+    const handleTouchEnd = () => {
+      isVerticalScroll = false;
+      if (controlsRef.current) {
+        controlsRef.current.enabled = true;
+      }
+    };
+
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: true });
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: true });
+    canvas.addEventListener('touchend', handleTouchEnd, { passive: true });
+    canvas.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    return () => {
+      canvas.removeEventListener('touchstart', handleTouchStart);
+      canvas.removeEventListener('touchmove', handleTouchMove);
+      canvas.removeEventListener('touchend', handleTouchEnd);
+      canvas.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [gl]);
+
+  return <OrbitControls ref={controlsRef} {...props} />;
+};
+
 export const HolographicGlobe: React.FC<HolographicGlobeProps> = ({
   products = [],
   onSelectProduct,
@@ -361,6 +444,8 @@ export const HolographicGlobe: React.FC<HolographicGlobeProps> = ({
   className = '',
   showTitleBadge = true,
 }) => {
+  const { isActive } = useLiteMode();
+
   const dimensionStyle = size
     ? {
         width: typeof size === 'number' ? `${size}px` : size,
@@ -368,10 +453,18 @@ export const HolographicGlobe: React.FC<HolographicGlobeProps> = ({
       }
     : undefined;
 
+  if (isActive) {
+    return (
+      <div className={`relative flex flex-col items-center justify-center rounded-[2rem] bg-[#02000A] overflow-hidden border border-white/10 ${className}`} style={dimensionStyle}>
+        <HolographicFallback products={products} onSelectProduct={onSelectProduct} />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`relative flex flex-col items-center justify-center select-none rounded-[2rem] bg-[#02000A] overflow-hidden shadow-2xl border border-white/10 ${className}`}
-      style={dimensionStyle}
+      style={{ ...dimensionStyle, touchAction: 'pan-y' }}
     >
       {/* Deep Space Ambient Glow Background */}
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(20,10,40,0.8)_0%,rgba(2,0,10,1)_100%)] pointer-events-none" />
@@ -390,7 +483,7 @@ export const HolographicGlobe: React.FC<HolographicGlobeProps> = ({
       )}
 
       {/* R3F WebGL Canvas Scene with Error Boundary */}
-      <div className="w-full h-full relative z-10">
+      <div className="w-full h-full relative z-10" style={{ touchAction: 'pan-y' }}>
         <WebGLErrorBoundary
           fallback={<HolographicFallback products={products} onSelectProduct={onSelectProduct} />}
         >
@@ -404,7 +497,7 @@ export const HolographicGlobe: React.FC<HolographicGlobeProps> = ({
               preserveDrawingBuffer: false,
               failIfMajorPerformanceCaveat: false,
             }}
-            style={{ width: '100%', height: '100%' }}
+            style={{ width: '100%', height: '100%', touchAction: 'pan-y' }}
           >
             <Suspense fallback={null}>
               <ambientLight intensity={0.7} />
@@ -435,8 +528,8 @@ export const HolographicGlobe: React.FC<HolographicGlobeProps> = ({
                 );
               })}
 
-              {/* Cinematic Orbit Controls */}
-              <OrbitControls
+              {/* Smart Touch-Aware Cinematic Orbit Controls */}
+              <SmartOrbitControls
                 autoRotate
                 autoRotateSpeed={0.5}
                 enableZoom={false}

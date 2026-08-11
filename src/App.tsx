@@ -458,6 +458,18 @@ export default function App() {
       setIsAccountDrawerOpen(true);
     } else if (tab === 'search') {
       window.scrollTo({ top: 400, behavior: 'smooth' });
+    } else if (tab === 'offers') {
+      // Clear filters if needed so best offers section is visible
+      setSearchQuery('');
+      setSelectedCategory('all');
+      setTimeout(() => {
+        const offersElem = document.getElementById('best-offers-section');
+        if (offersElem) {
+          offersElem.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 500, behavior: 'smooth' });
+        }
+      }, 50);
     }
   };
 
@@ -893,6 +905,10 @@ export default function App() {
         currency={currency}
         onClose={() => setIsCompareModalOpen(false)}
         onReorderCompareList={(newOrder) => setCompareList(newOrder)}
+        onAddToCompare={(p) => {
+          setCompareList((prev) => prev.some((item) => item.id === p.id) ? prev : [...prev, p]);
+          showToast(`تمت إضافة ${p.name} إلى المقارنة ⚖️`);
+        }}
         onRemoveFromCompare={(id) => {
           setCompareList((prev) => prev.filter((item) => item.id !== id));
           showToast('تمت إزالة المنتج من المقارنة');

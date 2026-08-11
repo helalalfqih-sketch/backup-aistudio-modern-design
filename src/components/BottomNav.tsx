@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { ActiveTab } from '../types';
 import { STORE_INFO } from '../data/mockData';
-import { ShoppingCart, Search, Home, MessageCircle, User } from 'lucide-react';
+import { ShoppingCart, Tag, Home, MessageCircle, User } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: ActiveTab;
@@ -58,29 +58,35 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           )}
         </motion.button>
 
-        {/* 2. البحث (Search) */}
+        {/* 2. العروض (Offers) */}
         <motion.button
           whileTap={{ scale: 0.92 }}
-          onClick={() => setActiveTab('search')}
-          aria-label="البحث"
-          className="flex flex-col items-center justify-center min-w-[56px] py-1 transition-all cursor-pointer group"
+          onClick={() => setActiveTab('offers')}
+          aria-label="العروض"
+          className="flex flex-col items-center justify-center min-w-[56px] py-1 transition-all cursor-pointer group relative"
         >
-          <Search
-            className={`w-5 h-5 sm:w-6 sm:h-6 transition-all duration-200 ${
-              activeTab === 'search'
-                ? 'text-[#2F6BFF] scale-110'
-                : 'text-[var(--color-text-muted)] group-hover:text-[var(--color-text-primary)]'
-            }`}
-          />
+          <div className="relative">
+            <Tag
+              className={`w-5 h-5 sm:w-6 sm:h-6 transition-all duration-200 ${
+                activeTab === 'offers'
+                  ? 'text-amber-400 scale-110'
+                  : 'text-[var(--color-text-muted)] group-hover:text-[var(--color-text-primary)]'
+              }`}
+            />
+            <span className="absolute -top-1 -right-1.5 flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
+            </span>
+          </div>
           <span
             className={`text-[11px] font-bold mt-1 transition-colors ${
-              activeTab === 'search' ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)] group-hover:text-[var(--color-text-secondary)]'
+              activeTab === 'offers' ? 'text-amber-400' : 'text-[var(--color-text-muted)] group-hover:text-[var(--color-text-secondary)]'
             }`}
           >
-            البحث
+            العروض
           </span>
-          {activeTab === 'search' && (
-            <motion.span layoutId="activeDot" className="w-1.5 h-1.5 bg-[#2F6BFF] rounded-full mt-0.5" />
+          {activeTab === 'offers' && (
+            <motion.span layoutId="activeDot" className="w-1.5 h-1.5 bg-amber-400 rounded-full mt-0.5" />
           )}
         </motion.button>
 

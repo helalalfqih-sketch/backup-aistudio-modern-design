@@ -68,6 +68,6 @@ export interface NotificationItem {
   link?: string;
 }
 
-export type ActiveTab = 'home' | 'search' | 'cart' | 'whatsapp' | 'account' | 'orders' | 'wishlist';
+export type ActiveTab = 'home' | 'search' | 'offers' | 'cart' | 'whatsapp' | 'account' | 'orders' | 'wishlist';
 
 export type SortOption = 'default' | 'price-high' | 'price-low' | 'best-selling' | 'newest';

@@ -121,6 +121,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [addedToast, setAddedToast] = useState(false);
   const [sharedToast, setSharedToast] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [copiedDeepLink, setCopiedDeepLink] = useState(false);
 
   // Close modal on Escape key press
   useEffect(() => {
@@ -138,6 +139,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     setSelectedMediaIndex(0);
     setQuantity(1);
     setSelectedColor(product?.colors?.[0]);
+    setCopiedDeepLink(false);
   }, [product?.id]);
 
   // Rating breakdown chart data
@@ -160,11 +162,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const shareUrl = getShareUrl();
 
   const whatsappShareUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`${shareText}\n🔗 رابط المنتج: ${shareUrl}`)}`;
+  const facebookShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(shareText)}`;
+  const twitterShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`;
   const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
 
-  const handleNativeShare = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (navigator.share) {
+  const handleNativeShare = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
           title: shareTitle,
@@ -172,7 +176,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           url: shareUrl,
         });
       } catch (err) {
-        console.log('Native share dismissed:', err);
+        if ((err as Error).name !== 'AbortError') {
+          console.log('Native share dismissed or failed:', err);
+        }
       }
     } else {
       handleCopyLink(e);
@@ -181,34 +187,25 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const handleCopyLink = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const shareUrl = getShareUrl();
-
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: shareTitle,
-          text: shareText,
-          url: shareUrl,
-        });
-        return;
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-      }
-    }
+    const urlToCopy = getShareUrl();
 
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
+        await navigator.clipboard.writeText(urlToCopy);
       } else {
         const textArea = document.createElement('textarea');
-        textArea.value = shareUrl;
+        textArea.value = urlToCopy;
         document.body.appendChild(textArea);
         textArea.select();
         document.execCommand('copy');
         document.body.removeChild(textArea);
       }
       setSharedToast(true);
-      setTimeout(() => setSharedToast(false), 2800);
+      setCopiedDeepLink(true);
+      setTimeout(() => {
+        setSharedToast(false);
+        setCopiedDeepLink(false);
+      }, 3000);
     } catch {
       window.open(whatsappShareUrl, '_blank');
     }
@@ -585,6 +582,64 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </ResponsiveContainer>
                 </div>
               </div>
+
+              {/* Social Media Sharing Section */}
+              <div className="mb-5 bg-[var(--color-surface-2)]/60 p-3.5 rounded-2xl border border-[var(--color-border-subtle)] space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[#2F6BFF] text-lg">share</span>
+                    <h4 className="font-extrabold text-xs sm:text-sm text-[var(--color-text-primary)]">مشاركة المنتج على التواصل الاجتماعي</h4>
+                  </div>
+                  <span className="text-[10px] text-[var(--color-text-muted)] bg-[var(--color-surface-1)] px-2 py-0.5 rounded-full border border-[var(--color-border-subtle)] font-medium">
+                    رابط مباشر Deep Link
+                  </span>
+                </div>
+
+                {/* Direct Social Share Buttons & Copy Utility */}
+                <div className="grid grid-cols-3 gap-2">
+                  {/* WhatsApp */}
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-[#25D366] hover:bg-[#20bd5a] text-white py-2 px-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-97 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                      <path d="M12.012 2c-5.506 0-9.989 4.478-9.989 9.984 0 1.758.459 3.474 1.33 4.982l-1.413 5.163 5.289-1.387c1.45.792 3.092 1.22 4.782 1.22 5.502 0 9.988-4.478 9.988-9.984 0-5.506-4.486-9.984-9.984zm5.82 14.191c-.244.688-1.228 1.263-2.001 1.428-.529.112-1.221.201-3.541-.762-2.968-1.233-4.881-4.254-5.029-4.452-.148-.198-1.206-1.605-1.206-3.061 0-1.457.763-2.172 1.034-2.466.271-.294.591-.368.788-.368.197 0 .394.002.565.01.185.009.432-.07.676.516.244.586.837 2.045.911 2.193.074.148.123.32.025.516-.099.198-.148.32-.296.494-.148.173-.31.388-.443.52-.148.148-.302.309-.13.605.172.296.765 1.258 1.642 2.039 1.127 1.004 2.077 1.315 2.373 1.463.296.148.468.123.641-.074.172-.198.739-.861.936-1.157.197-.296.394-.246.665-.148.271.098 1.724.813 2.02 0.961.296.148.493.222.566.345.074.123.074.713-.17 1.401z"/>
+                    </svg>
+                    <span>واتساب</span>
+                  </a>
+
+                  {/* Facebook */}
+                  <a
+                    href={facebookShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-[#1877F2] hover:bg-[#166fe5] text-white py-2 px-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-97 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                    </svg>
+                    <span>فيسبوك</span>
+                  </a>
+
+                  {/* Copy Deep Link Utility */}
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className={`py-2 px-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all border active:scale-97 cursor-pointer ${
+                      copiedDeepLink
+                        ? 'bg-emerald-600 text-white border-emerald-500'
+                        : 'bg-[#2F6BFF]/10 text-[#2F6BFF] hover:bg-[#2F6BFF] hover:text-white border-[#2F6BFF]/25'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-sm">
+                      {copiedDeepLink ? 'check' : 'content_copy'}
+                    </span>
+                    <span>{copiedDeepLink ? 'تم النسخ!' : 'نسخ الرابط'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Action Buttons */}
@@ -659,10 +714,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           </div>
         </div>
 
-        {/* NATIVE MOBILE SHARE OVERLAY */}
+        {/* NATIVE / SOCIAL MEDIA SHARE OVERLAY */}
         {isShareOpen && (
           <div 
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3 animate-fadeIn"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-3 animate-fadeIn"
             onClick={(e) => {
               e.stopPropagation();
               setIsShareOpen(false);
@@ -670,91 +725,158 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           >
             <div 
               onClick={(e) => e.stopPropagation()}
-              className="bg-[var(--color-surface-1)] border border-[var(--color-border-default)] rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4 dir-rtl animate-slideUp text-right"
+              className="bg-[var(--color-surface-1)] border border-[var(--color-border-default)] rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl space-y-4 dir-rtl animate-slideUp text-right relative overflow-hidden"
             >
               {/* Header */}
               <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-3">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[#2F6BFF] text-xl">share</span>
-                  <h3 className="font-extrabold text-base text-[var(--color-text-primary)]">مشاركة المنتج عبر التطبيقات</h3>
+                  <div className="w-8 h-8 rounded-full bg-[#2F6BFF]/15 border border-[#2F6BFF]/30 flex items-center justify-center text-[#2F6BFF]">
+                    <span className="material-symbols-outlined text-lg">share</span>
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-[var(--color-text-primary)]">مشاركة المنتج عبر وسائل التواصل</h3>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">اختر المنصة لمشاركة تفاصيل المنتج مباشرة</p>
+                  </div>
                 </div>
                 <button
                   onClick={() => setIsShareOpen(false)}
-                  className="w-8 h-8 rounded-full bg-[var(--color-surface-2)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-all cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-lg">close</span>
                 </button>
               </div>
 
               {/* Product Snippet Preview */}
-              <div className="flex items-center gap-3 bg-[var(--color-surface-2)]/70 p-3 rounded-2xl border border-[var(--color-border-subtle)]">
-                <img src={product.image || FALLBACK_IMAGE} alt={product.name} onError={handleImageError} className="w-12 h-12 object-contain rounded-xl bg-[var(--color-surface-1)] p-1 shrink-0" />
+              <div className="flex items-center gap-3 bg-[var(--color-surface-2)] p-3 rounded-2xl border border-[var(--color-border-subtle)]">
+                <img src={product.image || FALLBACK_IMAGE} alt={product.name} onError={handleImageError} className="w-14 h-14 object-contain rounded-xl bg-[var(--color-surface-1)] p-1 shrink-0 border border-[var(--color-border-subtle)]" />
                 <div className="flex-1 min-w-0">
-                  <div className="font-bold text-xs text-[var(--color-text-primary)] truncate">{product.name}</div>
-                  <div className="text-[11px] text-[var(--color-text-secondary)] font-semibold">{formatPrice(product.priceYER, currency)}</div>
+                  <div className="font-bold text-xs sm:text-sm text-[var(--color-text-primary)] truncate">{product.name}</div>
+                  <div className="text-xs text-emerald-400 font-extrabold mt-0.5">{formatPrice(product.priceYER, currency)}</div>
+                  <div className="text-[10px] text-[var(--color-text-muted)] truncate mt-0.5">رابط مخصص مباشر للمنتج</div>
                 </div>
               </div>
 
-              {/* Share Platforms Grid */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                {/* 1. WhatsApp Mobile Link */}
+              {/* Direct Deep Link Input Box */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[var(--color-text-secondary)] flex items-center justify-between">
+                  <span>الرابط المباشر للمنتج (Deep Link):</span>
+                  {copiedDeepLink && (
+                    <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1 animate-fadeIn">
+                      <span className="material-symbols-outlined text-xs">check_circle</span>
+                      تم النسخ للحافظة!
+                    </span>
+                  )}
+                </label>
+                <div className="flex items-center gap-2 bg-[var(--color-surface-2)] p-1.5 pl-2 rounded-2xl border border-[var(--color-border-default)] focus-within:border-[#2F6BFF] transition-all dir-ltr">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    className="w-full bg-transparent text-xs text-[var(--color-text-primary)] px-2 focus:outline-none font-mono selection:bg-[#2F6BFF]/30"
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer dir-rtl ${
+                      copiedDeepLink
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#2F6BFF] hover:bg-[#2458D8] text-white shadow-sm'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-sm">
+                      {copiedDeepLink ? 'check' : 'content_copy'}
+                    </span>
+                    <span>{copiedDeepLink ? 'تم النسخ' : 'نسخ الرابط'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Social Platforms Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                {/* 1. WhatsApp */}
                 <a
                   href={whatsappShareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => {
-                    setIsShareOpen(false);
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-emerald-600/20 cursor-pointer"
+                  onClick={() => setIsShareOpen(false)}
+                  className="bg-[#25D366] hover:bg-[#20bd5a] text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-emerald-600/20 cursor-pointer active:scale-97"
                 >
-                  <span className="material-symbols-outlined text-xl">chat</span>
+                  <svg className="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24">
+                    <path d="M12.012 2c-5.506 0-9.989 4.478-9.989 9.984 0 1.758.459 3.474 1.33 4.982l-1.413 5.163 5.289-1.387c1.45.792 3.092 1.22 4.782 1.22 5.502 0 9.988-4.478 9.988-9.984 0-5.506-4.486-9.984-9.988-9.984zm5.82 14.191c-.244.688-1.228 1.263-2.001 1.428-.529.112-1.221.201-3.541-.762-2.968-1.233-4.881-4.254-5.029-4.452-.148-.198-1.206-1.605-1.206-3.061 0-1.457.763-2.172 1.034-2.466.271-.294.591-.368.788-.368.197 0 .394.002.565.01.185.009.432-.07.676.516.244.586.837 2.045.911 2.193.074.148.123.32.025.516-.099.198-.148.32-.296.494-.148.173-.31.388-.443.52-.148.148-.302.309-.13.605.172.296.765 1.258 1.642 2.039 1.127 1.004 2.077 1.315 2.373 1.463.296.148.468.123.641-.074.172-.198.739-.861.936-1.157.197-.296.394-.246.665-.148.271.098 1.724.813 2.02 0.961.296.148.493.222.566.345.074.123.074.713-.17 1.401z"/>
+                  </svg>
                   <span>واتساب (WhatsApp)</span>
                 </a>
 
-                {/* 2. Telegram Mobile Link */}
+                {/* 2. Facebook */}
+                <a
+                  href={facebookShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setIsShareOpen(false)}
+                  className="bg-[#1877F2] hover:bg-[#166fe5] text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-blue-600/20 cursor-pointer active:scale-97"
+                >
+                  <svg className="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24">
+                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                  </svg>
+                  <span>فيسبوك (Facebook)</span>
+                </a>
+
+                {/* 3. Telegram */}
                 <a
                   href={telegramShareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => {
-                    setIsShareOpen(false);
-                  }}
-                  className="bg-[#229ED9] hover:bg-[#1f8fc5] text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-sky-500/20 cursor-pointer"
+                  onClick={() => setIsShareOpen(false)}
+                  className="bg-[#229ED9] hover:bg-[#1f8fc5] text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-sky-500/20 cursor-pointer active:scale-97"
                 >
-                  <span className="material-symbols-outlined text-xl">send</span>
+                  <svg className="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24">
+                    <path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0zm5.56 8.16l-2.02 9.52c-.15.68-.55.85-1.12.53l-3.08-2.27-1.49 1.43c-.16.16-.3.3-.62.3l.22-3.15 5.73-5.18c.25-.22-.05-.34-.38-.12L7.69 13.81 4.63 12.85c-.67-.21-.68-.67.14-.99l11.96-4.61c.55-.2 1.04.14.83.91z"/>
+                  </svg>
                   <span>تيليجرام (Telegram)</span>
                 </a>
 
-                {/* 3. System Native Mobile Share Sheet */}
+                {/* 4. Twitter / X */}
+                <a
+                  href={twitterShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setIsShareOpen(false)}
+                  className="bg-[#0f172a] hover:bg-[#1e293b] text-white border border-white/10 p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md cursor-pointer active:scale-97"
+                >
+                  <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                  </svg>
+                  <span>تويتر / X</span>
+                </a>
+
+                {/* 5. System Native Mobile Share Sheet */}
                 <button
                   type="button"
                   onClick={(e) => {
                     setIsShareOpen(false);
                     handleNativeShare(e);
                   }}
-                  className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-blue-500/20 cursor-pointer"
+                  className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs shadow-md shadow-indigo-500/20 cursor-pointer active:scale-97"
                 >
-                  <span className="material-symbols-outlined text-xl">ios_share</span>
-                  <span>مشاركة النظام الجوال</span>
+                  <span className="material-symbols-outlined text-lg">ios_share</span>
+                  <span>مشاركة النظام</span>
                 </button>
 
-                {/* 4. Copy Product Link */}
+                {/* 6. Copy Product Link */}
                 <button
                   type="button"
-                  onClick={() => {
-                    handleCopyLink();
-                    setIsShareOpen(false);
-                  }}
-                  className="bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] text-[var(--color-text-primary)] border border-[var(--color-border-default)] p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs cursor-pointer"
+                  onClick={handleCopyLink}
+                  className="bg-[var(--color-surface-2)] hover:bg-[var(--color-surface-3)] text-[var(--color-text-primary)] border border-[var(--color-border-default)] p-3 rounded-2xl flex items-center justify-center gap-2 transition-all font-bold text-xs cursor-pointer active:scale-97"
                 >
-                  <span className="material-symbols-outlined text-xl">content_copy</span>
-                  <span>نسخ رابط المنتج</span>
+                  <span className="material-symbols-outlined text-lg">content_copy</span>
+                  <span>نسخ الرابط المباشر</span>
                 </button>
               </div>
 
-              {/* Notice */}
+              {/* Footer info */}
               <div className="text-[10px] text-center text-[var(--color-text-muted)] pt-1">
-                سيتم توليد رابط مباشر للمنتج يحتوي على التفاصيل والسعر تلقائياً.
+                ⚡ يتضمن هذا الرابط تفاصيل المنتج، السعر، وخيار الطلب المباشر.
               </div>
             </div>
           </div>

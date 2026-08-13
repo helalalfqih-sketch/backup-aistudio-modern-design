@@ -9,8 +9,9 @@ import {
   NotificationItem,
   SortOption,
 } from './types';
-import { PRODUCTS, CATEGORIES, MOCK_ORDERS, MOCK_NOTIFICATIONS } from './data/mockData';
-import { subscribeToProducts, subscribeToOrders, createFirestoreOrder } from './lib/firebase';
+import { CATEGORIES, MOCK_ORDERS, MOCK_NOTIFICATIONS } from './data/mockData';
+import { subscribeToProducts, fetchProductsFromSupabase, createSupabaseOrder, supabase } from './lib/supabase';
+import { checkAdminSession } from './lib/adminAuth';
 
 import { Header } from './components/Header';
 import { ShippingBanner } from './components/ShippingBanner';
@@ -33,12 +34,12 @@ import {
 } from './components/SkeletonLoader';
 
 import { ProductDetailModal } from './components/ProductDetailModal';
+import { AddToCartAnimationOverlay, FlyingCartItem } from './components/AddToCartAnimation';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { AccountDrawer } from './components/AccountDrawer';
-import { AdminPanel } from './components/AdminPanel';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import { ProductCompareModal } from './components/ProductCompareModal';
 import { ToastNotification } from './components/ToastNotification';
@@ -77,8 +78,16 @@ export default function App() {
   };
 
   // State
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
-  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const handleOpenAdmin = () => {
+    if (typeof window !== "undefined") {
+      window.location.href = "/admin";
+    }
+  };
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [isEvolutionStudioOpen, setIsEvolutionStudioOpen] = useState<boolean>(false);
   const [isBoostActive, setIsBoostActive] = useState<boolean>(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -93,41 +102,75 @@ export default function App() {
   const [selectedRatings, setSelectedRatings] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isFirestoreConnected, setIsFirestoreConnected] = useState<boolean>(false);
+  const [isAdminUser, setIsAdminUser] = useState<boolean>(false);
 
-  // Firestore Realtime Subscriptions
+  // Monitor Supabase auth session to detect Admin user
+  useEffect(() => {
+    let isMounted = true;
+    const verifyAdmin = async () => {
+      const res = await checkAdminSession();
+      if (isMounted) {
+        setIsAdminUser(Boolean(res.user));
+      }
+    };
+
+    verifyAdmin();
+
+    if (supabase) {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+        verifyAdmin();
+      });
+      return () => {
+        isMounted = false;
+        subscription.unsubscribe();
+      };
+    }
+  }, []);
+
+  // Supabase Catalog Initialization (24 items, no Realtime, no automatic orders fetch on home open)
   useEffect(() => {
     setIsLoading(true);
 
-    // Timeout safety fallback so store loads instantly
+    // Timeout safety stop
     const timer = setTimeout(() => {
       setIsLoading(false);
-    }, 800);
+    }, 1200);
 
-    // Subscribe to products in Firestore
-    const unsubscribeProducts = subscribeToProducts((dbProducts) => {
+    // Fetch initial 24 products from Supabase
+    const unsubscribeProducts = subscribeToProducts(({ products: dbProducts, hasMore: dbHasMore, error }) => {
       clearTimeout(timer);
-      if (dbProducts && dbProducts.length > 0) {
-        setProducts(dbProducts);
+      if (error) {
+        setProducts([]);
+        setProductsError(error);
+        setHasMore(false);
       } else {
-        setProducts(PRODUCTS);
+        setProducts(dbProducts || []);
+        setHasMore(dbHasMore);
+        setProductsError(null);
       }
       setIsLoading(false);
       setIsFirestoreConnected(true);
     });
 
-    // Subscribe to orders in Firestore
-    const unsubscribeOrders = subscribeToOrders((dbOrders) => {
-      if (dbOrders && dbOrders.length > 0) {
-        setUserOrders(dbOrders);
-      }
-    });
-
     return () => {
       clearTimeout(timer);
       unsubscribeProducts();
-      unsubscribeOrders();
     };
   }, []);
+
+  // Handle Load More products pagination
+  const handleLoadMore = async () => {
+    if (isLoadingMore || !hasMore) return;
+    setIsLoadingMore(true);
+    const nextPage = page + 1;
+    const { products: updatedProducts, hasMore: newHasMore, error } = await fetchProductsFromSupabase({ page: nextPage, pageSize: 24 });
+    if (!error) {
+      setProducts(updatedProducts);
+      setHasMore(newHasMore);
+      setPage(nextPage);
+    }
+    setIsLoadingMore(false);
+  };
 
   // Category or search query change loading feedback
   const handleSelectCategoryWithLoading = (catId: string) => {
@@ -136,12 +179,19 @@ export default function App() {
     setTimeout(() => setIsLoading(false), 300);
   };
 
-  // Initial cart items matching the template count badge (3 items)
-  const [cartItems, setCartItems] = useState<CartItem[]>([
-    { product: PRODUCTS[0], quantity: 1, selectedColor: '#7B3FFF' },
-    { product: PRODUCTS[1], quantity: 1, selectedColor: '#FFFFFF' },
-    { product: PRODUCTS[2], quantity: 1 },
-  ]);
+  // Cart items initialization
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('indexes_persistent_cart_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (err) {
+      console.warn('Cart read error:', err);
+    }
+    return [];
+  });
 
   // Favorite / Wishlist Products LocalStorage Persistence
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -154,7 +204,7 @@ export default function App() {
     } catch (err) {
       console.error('Error loading favorites from localStorage:', err);
     }
-    return ['prod-1', 'prod-3'];
+    return [];
   });
 
   useEffect(() => {
@@ -170,6 +220,13 @@ export default function App() {
 
   // Toast Notification State
   const [toasts, setToasts] = useState<{ id: string; type: 'success' | 'error' | 'info'; message: string }[]>([]);
+  const [activeFlyingItems, setActiveFlyingItems] = useState<FlyingCartItem[]>([]);
+  const [lastAddedProduct, setLastAddedProduct] = useState<{
+    product: Product;
+    quantity: number;
+    selectedColor?: string;
+    timestamp: number;
+  } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     const id = 'toast-' + Date.now();
@@ -266,7 +323,6 @@ export default function App() {
         setIsWishlistDrawerOpen(false);
         setIsCompareModalOpen(false);
         setIsDeconstructionOpen(false);
-        setIsAdminOpen(false);
       } else if ((e.key === 'c' || e.key === 'C') && !isInputActive && !e.ctrlKey && !e.metaKey && !e.altKey) {
         setIsCartDrawerOpen((prev) => !prev);
       }
@@ -395,7 +451,8 @@ export default function App() {
   const handleAddToCart = (
     product: Product,
     quantity: number = 1,
-    selectedColor?: string
+    selectedColor?: string,
+    startCoords?: { startX: number; startY: number }
   ) => {
     setCartItems((prev) => {
       const existingIdx = prev.findIndex((item) => item.product.id === product.id);
@@ -407,6 +464,33 @@ export default function App() {
       }
       return [...prev, { product, quantity, selectedColor }];
     });
+
+    // Spawn Flying Particle Item
+    const flyingId = `fly_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const startX = startCoords?.startX ?? (typeof window !== 'undefined' ? window.innerWidth / 2 : 200);
+    const startY = startCoords?.startY ?? (typeof window !== 'undefined' ? window.innerHeight / 2 : 300);
+
+    setActiveFlyingItems((prev) => [
+      ...prev,
+      {
+        id: flyingId,
+        product,
+        startX,
+        startY,
+        selectedColor,
+      },
+    ]);
+
+    setLastAddedProduct({
+      product,
+      quantity,
+      selectedColor,
+      timestamp: Date.now(),
+    });
+  };
+
+  const handleAnimationComplete = (id: string) => {
+    setActiveFlyingItems((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleUpdateCartQuantity = (productId: string, quantity: number) => {
@@ -426,9 +510,9 @@ export default function App() {
     setCartItems([]); // Clear cart after order
 
     try {
-      await createFirestoreOrder(newOrder);
+      await createSupabaseOrder(newOrder);
     } catch (err) {
-      console.error('Failed to save order to Firestore:', err);
+      console.error('Failed to save order to Supabase:', err);
     }
 
     // Add notification
@@ -436,7 +520,7 @@ export default function App() {
       {
         id: `notif-${Date.now()}`,
         title: `تم ثبت طلبك برقم #${newOrder.orderNumber}`,
-        message: 'تم حفظ طلبك في قاعدة بيانات الفايربيس وسيتم التواصل معك لتأكيد التسليم.',
+        message: 'تم حفظ طلبك في قاعدة بيانات Supabase وسيتم التواصل معك لتأكيد التسليم.',
         time: 'الآن',
         read: false,
         type: 'order',
@@ -458,6 +542,18 @@ export default function App() {
       setIsAccountDrawerOpen(true);
     } else if (tab === 'search') {
       window.scrollTo({ top: 400, behavior: 'smooth' });
+    } else if (tab === 'offers') {
+      // Clear filters if needed so best offers section is visible
+      setSearchQuery('');
+      setSelectedCategory('all');
+      setTimeout(() => {
+        const offersElem = document.getElementById('best-offers-section');
+        if (offersElem) {
+          offersElem.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 500, behavior: 'smooth' });
+        }
+      }, 50);
     }
   };
 
@@ -489,8 +585,9 @@ export default function App() {
         onOpenCompare={() => setIsCompareModalOpen(true)}
         onOpenMenu={() => setIsAccountDrawerOpen(true)}
         onOpenTracker={() => setIsTrackerModalOpen(true)}
-        onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenAdmin={handleOpenAdmin}
         onSelectProduct={(p) => setSelectedProductModal(p)}
+        isAdminUser={isAdminUser}
       />
 
       {/* 2. Top Shipping Announcement Banner */}
@@ -505,6 +602,7 @@ export default function App() {
           <HeroCarouselSkeleton />
         ) : (
           <HeroCarousel
+            products={products}
             onSelectCategory={handleSelectCategoryWithLoading}
             onSelectProduct={(prod) => handleSelectProductWithHistory(prod)}
             onOpenDeconstruction={() => setIsDeconstructionOpen(true)}
@@ -574,6 +672,7 @@ export default function App() {
 
         {/* 6. AI-Powered Smart Search Section */}
         <AISearchSection
+          products={products}
           currency={currency}
           onSelectProduct={(prod) => setSelectedProductModal(prod)}
           onSearchQuerySubmit={(q) => {
@@ -629,6 +728,20 @@ export default function App() {
 
           {isLoading ? (
             <ProductGridSkeleton count={8} />
+          ) : productsError ? (
+            <div className="py-12 px-6 text-center bg-rose-500/10 border border-rose-500/30 rounded-3xl my-6 dir-rtl">
+              <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3">
+                <span className="material-symbols-outlined text-2xl">cloud_off</span>
+              </div>
+              <h4 className="text-lg font-bold text-rose-400 mb-1">تعذر تحميل المنتجات من Supabase</h4>
+              <p className="text-xs text-[var(--color-text-secondary)] mb-4 dir-ltr font-mono max-w-xl mx-auto break-words">{productsError}</p>
+              <button
+                onClick={() => window.location.reload()}
+                className="bg-rose-600 hover:bg-rose-700 text-white px-5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                إعادة المحاولة
+              </button>
+            </div>
           ) : filteredProducts.length === 0 ? (
             <div className="py-16 text-center text-[var(--color-text-secondary)] bg-[var(--color-surface-1)] rounded-3xl border border-[var(--color-border-default)]">
               <span className="material-symbols-outlined text-[64px] text-[var(--color-text-muted)] mb-2">
@@ -647,21 +760,46 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-              {filteredProducts.map((product, idx) => (
-                <ProductCard
-                  key={product.id}
-                  index={idx}
-                  product={product}
-                  currency={currency}
-                  isFavorite={favorites.includes(product.id)}
-                  onToggleFavorite={handleToggleFavorite}
-                  onAddToCart={(prod, col) => handleAddToCart(prod, 1, col)}
-                  onSelectProduct={(prod) => handleSelectProductWithHistory(prod)}
-                  variant="grid"
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+                {filteredProducts.map((product, idx) => (
+                  <ProductCard
+                    key={product.id}
+                    index={idx}
+                    product={product}
+                    currency={currency}
+                    isFavorite={favorites.includes(product.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                    onAddToCart={(prod, col) => handleAddToCart(prod, 1, col)}
+                    onSelectProduct={(prod) => handleSelectProductWithHistory(prod)}
+                    variant="grid"
+                  />
+                ))}
+              </div>
+
+              {/* Load More Pagination Button */}
+              {hasMore && (
+                <div className="mt-8 flex justify-center">
+                  <button
+                    onClick={handleLoadMore}
+                    disabled={isLoadingMore}
+                    className="bg-[#2F6BFF] hover:bg-[#2458D8] active:scale-98 disabled:opacity-50 text-white font-bold px-8 py-3 rounded-2xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer dir-rtl"
+                  >
+                    {isLoadingMore ? (
+                      <>
+                        <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>جاري التحميل...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-lg">expand_more</span>
+                        <span>عرض المزيد من المنتجات (24 منتجاً)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
 
@@ -676,6 +814,7 @@ export default function App() {
         {/* 11. Footer */}
         <StoreFooter
           onOpenTracker={() => setIsTrackerModalOpen(true)}
+          onOpenAdmin={handleOpenAdmin}
         />
       </main>
 
@@ -838,20 +977,11 @@ export default function App() {
           setTrackerOrderNumber(orderNum);
           setIsTrackerModalOpen(true);
         }}
-        onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenAdmin={handleOpenAdmin}
         onOpenEvolutionStudio={() => setIsEvolutionStudioOpen(true)}
+        isAdminUser={isAdminUser}
       />
 
-      {/* Admin Panel Modal */}
-      {isAdminOpen && (
-        <AdminPanel
-          products={products}
-          orders={userOrders}
-          currency={currency}
-          onClose={() => setIsAdminOpen(false)}
-          onOpenEvolutionStudio={() => setIsEvolutionStudioOpen(true)}
-        />
-      )}
 
       {/* Indexes Evolution Studio AI Visual Editor Modal */}
       {isEvolutionStudioOpen && (
@@ -893,6 +1023,10 @@ export default function App() {
         currency={currency}
         onClose={() => setIsCompareModalOpen(false)}
         onReorderCompareList={(newOrder) => setCompareList(newOrder)}
+        onAddToCompare={(p) => {
+          setCompareList((prev) => prev.some((item) => item.id === p.id) ? prev : [...prev, p]);
+          showToast(`تمت إضافة ${p.name} إلى المقارنة ⚖️`);
+        }}
         onRemoveFromCompare={(id) => {
           setCompareList((prev) => prev.filter((item) => item.id !== id));
           showToast('تمت إزالة المنتج من المقارنة');
@@ -922,6 +1056,14 @@ export default function App() {
           setIsBoostActive((prev) => !prev);
           showToast(!isBoostActive ? 'تم تفعيل تسريع 60 FPS Lock ⚡' : 'تم العودة للأداء الافتراضي');
         }}
+      />
+
+      {/* Fly-To-Cart Particle & Interactive Popup Toast Animation */}
+      <AddToCartAnimationOverlay
+        activeFlyingItems={activeFlyingItems}
+        onAnimationComplete={handleAnimationComplete}
+        onOpenCart={() => setIsCartDrawerOpen(true)}
+        lastAddedProduct={lastAddedProduct}
       />
       </div>
     </div>

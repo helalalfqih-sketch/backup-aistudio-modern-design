@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Product } from '../types';
-import { PRODUCTS } from '../data/mockData';
 import { HolographicGlobe } from './HolographicGlobe';
 import { Sparkles, ChevronLeft, Maximize2, Minimize2, Orbit, ArrowUpRight } from 'lucide-react';
 
 interface HeroCarouselProps {
+  products?: Product[];
   onSelectCategory: (categoryId: string) => void;
   onSelectProduct: (product: Product) => void;
   onOpenDeconstruction?: () => void;
@@ -13,6 +13,7 @@ interface HeroCarouselProps {
 }
 
 export const HeroCarousel: React.FC<HeroCarouselProps> = ({
+  products = [],
   onSelectCategory,
   onSelectProduct,
   onOpenDeconstruction,
@@ -29,7 +30,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const floatingProducts = PRODUCTS.slice(0, 8);
+  const floatingProducts = products.slice(0, 8);
 
   return (
     <div className="px-3 sm:px-6 py-2">

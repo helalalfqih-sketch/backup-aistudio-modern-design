@@ -1,13 +1,24 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Edit3, MapPin, Phone, Clock, X, Check, ShieldAlert, AlertCircle, FileText, UserCheck } from 'lucide-react';
-import { OrderStatus } from '../types';
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import {
+  Edit3,
+  MapPin,
+  Phone,
+  Clock,
+  X,
+  Check,
+  ShieldAlert,
+  AlertCircle,
+  FileText,
+  UserCheck,
+} from "lucide-react";
+import { OrderStatus } from "../types";
 import {
   isOrderEditable,
   submitOrderChangeRequest,
   ChangeRequestType,
-} from '../lib/orderSelfService';
-import { YEMEN_GOVERNORATES } from '../lib/yemenAddress';
+} from "../lib/orderSelfService";
+import { YEMEN_GOVERNORATES } from "../lib/yemenAddress";
 
 interface OrderSelfServiceModalProps {
   isOpen: boolean;
@@ -22,20 +33,28 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
   order,
   onOrderUpdated,
 }) => {
-  const [activeTab, setActiveTab] = useState<ChangeRequestType>('change_address');
+  const [activeTab, setActiveTab] =
+    useState<ChangeRequestType>("change_address");
 
   // Form states
-  const [newGovernorate, setNewGovernorate] = useState(order?.governorate || YEMEN_GOVERNORATES[0]);
-  const [newAddress, setNewAddress] = useState(order?.address || '');
-  const [newPhone, setNewPhone] = useState(order?.phone || '');
-  const [newRecipientName, setNewRecipientName] = useState(order?.customerName || '');
+  const [newGovernorate, setNewGovernorate] = useState(
+    order?.governorate || YEMEN_GOVERNORATES[0],
+  );
+  const [newAddress, setNewAddress] = useState(order?.address || "");
+  const [newPhone, setNewPhone] = useState(order?.phone || "");
+  const [newRecipientName, setNewRecipientName] = useState(
+    order?.customerName || "",
+  );
   const [callBeforeArrival, setCallBeforeArrival] = useState(true);
-  const [notes, setNotes] = useState('');
-  const [rescheduleDate, setRescheduleDate] = useState('');
-  const [cancelReason, setCancelReason] = useState('');
+  const [notes, setNotes] = useState("");
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [resultMessage, setResultMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [resultMessage, setResultMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   if (!isOpen || !order) return null;
 
@@ -48,34 +67,48 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
 
     let details: Record<string, unknown> = {};
 
-    if (activeTab === 'change_address') {
+    if (activeTab === "change_address") {
       details = { governorate: newGovernorate, address: newAddress };
-    } else if (activeTab === 'change_phone') {
+    } else if (activeTab === "change_phone") {
       details = { phone: newPhone, customerName: newRecipientName };
-    } else if (activeTab === 'delivery_notes') {
+    } else if (activeTab === "delivery_notes") {
       details = { callBeforeArrival, notes };
-    } else if (activeTab === 'reschedule') {
+    } else if (activeTab === "reschedule") {
       details = { preferredDate: rescheduleDate, notes };
-    } else if (activeTab === 'cancel_request') {
+    } else if (activeTab === "cancel_request") {
       details = { reason: cancelReason };
     }
 
-    const res = await submitOrderChangeRequest(order, activeTab, details);
+    const res = await submitOrderChangeRequest(
+      order.id,
+      order.orderNumber,
+      activeTab,
+      details,
+    );
     setIsSubmitting(false);
 
     if (res.success) {
-      setResultMessage({ type: 'success', text: res.message });
+      setResultMessage({ type: "success", text: res.message });
       if (onOrderUpdated) {
         const updatedOrder: OrderStatus = {
           ...order,
-          ...(activeTab === 'change_address' && { governorate: newGovernorate, address: newAddress }),
-          ...(activeTab === 'change_phone' && { phone: newPhone, customerName: newRecipientName }),
-          ...(activeTab === 'cancel_request' && { status: 'cancelled', statusLabel: 'تم إلغاء الطلب بناءً على طلبك ❌' }),
+          ...(activeTab === "change_address" && {
+            governorate: newGovernorate,
+            address: newAddress,
+          }),
+          ...(activeTab === "change_phone" && {
+            phone: newPhone,
+            customerName: newRecipientName,
+          }),
+          ...(activeTab === "cancel_request" && {
+            status: "cancelled",
+            statusLabel: "تم إلغاء الطلب بناءً على طلبك ❌",
+          }),
         };
         onOrderUpdated(updatedOrder);
       }
     } else {
-      setResultMessage({ type: 'error', text: res.message });
+      setResultMessage({ type: "error", text: res.message });
     }
   };
 
@@ -105,7 +138,9 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                 <h3 className="text-base font-extrabold text-[var(--color-text-primary)]">
                   تعديل بيانات الطلب #{order.orderNumber}
                 </h3>
-                <p className="text-xs text-[var(--color-text-secondary)]">خدمات التعديل والتحكم المباشر في الطلب</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">
+                  خدمات التعديل والتحكم المباشر في الطلب
+                </p>
               </div>
             </div>
 
@@ -124,7 +159,9 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                 <span>الطلب غير قابل للتعديل المباشر حالياً</span>
               </div>
               <p>
-                حالة الطلب حالياً هي &quot;{order.statusLabel}&quot;. نظرًا لأن الشحنة خرجت للتسليم أو جاري شحنها، لا يمكن تعديل البيانات تلقائياً. يمكنك التواصل فوراً مع خدمة العملاء للتعديل.
+                حالة الطلب حالياً هي &quot;{order.statusLabel}&quot;. نظرًا لأن
+                الشحنة خرجت للتسليم أو جاري شحنها، لا يمكن تعديل البيانات
+                تلقائياً. يمكنك التواصل فوراً مع خدمة العملاء للتعديل.
               </p>
             </div>
           ) : (
@@ -133,11 +170,11 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
               <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-5 border-b border-[var(--color-border-subtle)]">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('change_address')}
+                  onClick={() => setActiveTab("change_address")}
                   className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'change_address'
-                      ? 'bg-[#2F6BFF] text-white shadow-md'
-                      : 'bg-[var(--color-surface-2)] text-gray-400 hover:text-white'
+                    activeTab === "change_address"
+                      ? "bg-[#2F6BFF] text-white shadow-md"
+                      : "bg-[var(--color-surface-2)] text-gray-400 hover:text-white"
                   }`}
                 >
                   <MapPin className="w-3.5 h-3.5" /> تغيير العنوان
@@ -145,11 +182,11 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('change_phone')}
+                  onClick={() => setActiveTab("change_phone")}
                   className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'change_phone'
-                      ? 'bg-[#2F6BFF] text-white shadow-md'
-                      : 'bg-[var(--color-surface-2)] text-gray-400 hover:text-white'
+                    activeTab === "change_phone"
+                      ? "bg-[#2F6BFF] text-white shadow-md"
+                      : "bg-[var(--color-surface-2)] text-gray-400 hover:text-white"
                   }`}
                 >
                   <Phone className="w-3.5 h-3.5" /> رقم التواصل
@@ -157,11 +194,11 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('delivery_notes')}
+                  onClick={() => setActiveTab("delivery_notes")}
                   className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'delivery_notes'
-                      ? 'bg-[#2F6BFF] text-white shadow-md'
-                      : 'bg-[var(--color-surface-2)] text-gray-400 hover:text-white'
+                    activeTab === "delivery_notes"
+                      ? "bg-[#2F6BFF] text-white shadow-md"
+                      : "bg-[var(--color-surface-2)] text-gray-400 hover:text-white"
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5" /> ملاحظات المندوب
@@ -169,11 +206,11 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('reschedule')}
+                  onClick={() => setActiveTab("reschedule")}
                   className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'reschedule'
-                      ? 'bg-[#2F6BFF] text-white shadow-md'
-                      : 'bg-[var(--color-surface-2)] text-gray-400 hover:text-white'
+                    activeTab === "reschedule"
+                      ? "bg-[#2F6BFF] text-white shadow-md"
+                      : "bg-[var(--color-surface-2)] text-gray-400 hover:text-white"
                   }`}
                 >
                   <Clock className="w-3.5 h-3.5" /> تأجيل التسليم
@@ -181,11 +218,11 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('cancel_request')}
+                  onClick={() => setActiveTab("cancel_request")}
                   className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'cancel_request'
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                      : 'bg-[var(--color-surface-2)] text-gray-400 hover:text-rose-400'
+                    activeTab === "cancel_request"
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                      : "bg-[var(--color-surface-2)] text-gray-400 hover:text-rose-400"
                   }`}
                 >
                   <X className="w-3.5 h-3.5" /> إلغاء الطلب
@@ -195,12 +232,12 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
               {resultMessage && (
                 <div
                   className={`p-3.5 rounded-xl border mb-5 text-xs font-bold flex items-center gap-2 ${
-                    resultMessage.type === 'success'
-                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                      : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                    resultMessage.type === "success"
+                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      : "bg-rose-500/15 border-rose-500/30 text-rose-300"
                   }`}
                 >
-                  {resultMessage.type === 'success' ? (
+                  {resultMessage.type === "success" ? (
                     <Check className="w-4 h-4 text-emerald-400 shrink-0" />
                   ) : (
                     <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
@@ -211,17 +248,23 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
 
               {/* Form Content */}
               <form onSubmit={handleSubmit} className="space-y-4">
-                {activeTab === 'change_address' && (
+                {activeTab === "change_address" && (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">المحافظة</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        المحافظة
+                      </label>
                       <select
                         value={newGovernorate}
                         onChange={(e) => setNewGovernorate(e.target.value)}
                         className="w-full bg-[var(--color-surface-2)] border border-[var(--color-border-default)] rounded-xl px-3 py-2.5 text-xs text-[var(--color-text-primary)] focus:border-blue-500 focus:outline-none cursor-pointer"
                       >
                         {YEMEN_GOVERNORATES.map((g) => (
-                          <option key={g} value={g} className="bg-gray-900 text-white">
+                          <option
+                            key={g}
+                            value={g}
+                            className="bg-gray-900 text-white"
+                          >
                             {g}
                           </option>
                         ))}
@@ -229,7 +272,9 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">العنوان الجديد والشارع وأقرب معلم</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        العنوان الجديد والشارع وأقرب معلم
+                      </label>
                       <textarea
                         required
                         rows={3}
@@ -242,10 +287,12 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                   </div>
                 )}
 
-                {activeTab === 'change_phone' && (
+                {activeTab === "change_phone" && (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">اسم المستلم</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        اسم المستلم
+                      </label>
                       <input
                         type="text"
                         required
@@ -256,7 +303,9 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">رقم الهاتف الجديد</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        رقم الهاتف الجديد
+                      </label>
                       <input
                         type="tel"
                         required
@@ -268,7 +317,7 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                   </div>
                 )}
 
-                {activeTab === 'delivery_notes' && (
+                {activeTab === "delivery_notes" && (
                   <div className="space-y-3">
                     <label className="flex items-center gap-2 p-3 rounded-xl bg-[var(--color-surface-2)] border border-[var(--color-border-default)] cursor-pointer">
                       <input
@@ -277,11 +326,15 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                         onChange={(e) => setCallBeforeArrival(e.target.checked)}
                         className="w-4 h-4 text-blue-600 rounded"
                       />
-                      <span className="text-xs font-bold text-[var(--color-text-primary)]">الاتصال بي هاتفياً قبل الوصول لتأكيد التواجد</span>
+                      <span className="text-xs font-bold text-[var(--color-text-primary)]">
+                        الاتصال بي هاتفياً قبل الوصول لتأكيد التواجد
+                      </span>
                     </label>
 
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">تعليمات إضافية للمندوب</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        تعليمات إضافية للمندوب
+                      </label>
                       <textarea
                         rows={3}
                         value={notes}
@@ -293,10 +346,12 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                   </div>
                 )}
 
-                {activeTab === 'reschedule' && (
+                {activeTab === "reschedule" && (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">الموعد المفضل للتسليم</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        الموعد المفضل للتسليم
+                      </label>
                       <input
                         type="date"
                         required
@@ -308,14 +363,17 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                   </div>
                 )}
 
-                {activeTab === 'cancel_request' && (
+                {activeTab === "cancel_request" && (
                   <div className="space-y-3">
                     <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-                      سيؤدي هذا إلى تقديم طلب إلغاء فوري للطلب #{order.orderNumber}.
+                      سيؤدي هذا إلى تقديم طلب إلغاء فوري للطلب #
+                      {order.orderNumber}.
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">سبب الإلغاء</label>
+                      <label className="block text-xs font-bold text-[var(--color-text-secondary)] mb-1">
+                        سبب الإلغاء
+                      </label>
                       <textarea
                         required
                         rows={3}
@@ -333,9 +391,9 @@ export const OrderSelfServiceModal: React.FC<OrderSelfServiceModalProps> = ({
                     type="submit"
                     disabled={isSubmitting}
                     className={`flex-1 py-3 rounded-2xl font-bold text-xs text-white transition-all shadow-md cursor-pointer flex items-center justify-center gap-1.5 ${
-                      activeTab === 'cancel_request'
-                        ? 'bg-rose-600 hover:bg-rose-700'
-                        : 'bg-[#2F6BFF] hover:bg-[#2458D8]'
+                      activeTab === "cancel_request"
+                        ? "bg-rose-600 hover:bg-rose-700"
+                        : "bg-[#2F6BFF] hover:bg-[#2458D8]"
                     }`}
                   >
                     {isSubmitting ? (

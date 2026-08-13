@@ -1,194 +1,126 @@
-import { CartItem, Product } from '../types';
-import { db } from './firebase';
-import { collection, doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { CartItem, Product } from '@/components/storefront/types';
 
-const CART_LOCAL_KEY = 'indexes_persistent_cart_v1';
-const RECOVERY_COLLECTION = 'cart_recovery_tokens';
+export interface PersistentCartToken {
+  tokenId: string;
+  items: { productId: string; quantity: number; selectedColor?: string }[];
+  createdAt: string;
+  expiresAt: string;
+}
 
-export interface RecoveredCartReport {
+export interface RestoredCartReport {
   items: CartItem[];
   priceChanges: { productName: string; oldPrice: number; newPrice: number }[];
   unavailableItems: { productName: string; reason: string }[];
-  stockAdjustments: { productName: string; requested: number; available: number }[];
 }
 
-/**
- * Save current cart to local storage
- */
+const STORAGE_KEY = 'indexes_persistent_cart_tokens';
+const LOCAL_CART_KEY = 'indexes_persistent_cart_v1';
+
 export function saveLocalCart(items: CartItem[]): void {
   try {
-    localStorage.setItem(CART_LOCAL_KEY, JSON.stringify(items));
+    localStorage.setItem(LOCAL_CART_KEY, JSON.stringify(items));
   } catch (error) {
     console.warn('Failed to persist cart locally:', error);
   }
 }
 
-export const savePersistentCartLocal = saveLocalCart;
 
 /**
- * Load cart from local storage
+ * Generate a short 6-character random token ID
  */
-export function loadLocalCart(): CartItem[] {
-  try {
-    const raw = localStorage.getItem(CART_LOCAL_KEY);
-    if (raw) {
-      const items = JSON.parse(raw);
-      if (Array.isArray(items)) return items;
-    }
-  } catch (error) {
-    console.warn('Failed to load local cart:', error);
+function generateTokenId(): string {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let token = '';
+  for (let i = 0; i < 6; i++) {
+    token += chars.charAt(Math.floor(Math.random() * chars.length));
   }
-  return [];
+  return token;
 }
 
-export const loadPersistentCartLocal = loadLocalCart;
-
 /**
- * Generate an unguessable shareable recovery token for the current cart
+ * Create an opaque short cart token and store it locally
  */
-export async function createCartRecoveryToken(items: CartItem[]): Promise<string> {
-  if (items.length === 0) {
-    throw new Error('السلة فارغة. يرجى إضافة منتجات قبل إنشاء رابط المشاركة.');
-  }
+export async function createCartRecoveryToken(cartItems: CartItem[]): Promise<string> {
+  if (cartItems.length === 0) return '';
 
-  // Generate an unguessable token ID
-  const randomBytes = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0')).join('');
-  const tokenId = `cart_${Date.now()}_${randomBytes}`;
+  const tokenId = generateTokenId();
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
 
-  const payload = {
-    items: items.map(item => ({
+  const tokenData: PersistentCartToken = {
+    tokenId,
+    items: cartItems.map((item) => ({
       productId: item.product.id,
       quantity: item.quantity,
-      selectedColor: item.selectedColor || null,
+      selectedColor: item.selectedColor,
     })),
-    createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(), // 14 days
+    createdAt,
+    expiresAt,
   };
 
   try {
-    // Try to save in Firestore first
-    const tokenRef = doc(db, RECOVERY_COLLECTION, tokenId);
-    await setDoc(tokenRef, {
-      ...payload,
-      createdAtServer: serverTimestamp(),
-    });
-    return tokenId;
-  } catch (error) {
-    console.warn('Firestore cart recovery token creation fallback to encoded token:', error);
-    // Safe offline fallback: encode payload securely without customer PII
-    const fallbackEncoded = btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return `local_${fallbackEncoded}`;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const map = saved ? JSON.parse(saved) : {};
+    map[tokenId] = tokenData;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  } catch (err) {
+    console.warn('LocalStorage save failed:', err);
   }
+
+  return tokenId;
 }
 
 /**
- * Fetch and decode cart recovery token from Firestore or local token fallback
+ * Fetch and re-validate cart from a short recovery token
  */
 export async function fetchCartFromRecoveryToken(
-  token: string,
+  tokenId: string,
   catalogProducts: Product[]
-): Promise<RecoveredCartReport | null> {
+): Promise<RestoredCartReport | null> {
   try {
-    let rawItems: { productId: string; quantity: number; selectedColor?: string | null }[] = [];
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const map = saved ? JSON.parse(saved) : {};
+    const tokenData: PersistentCartToken = map[tokenId.toUpperCase()];
 
-    if (token.startsWith('local_')) {
-      const base64Str = token.replace('local_', '').replace(/-/g, '+').replace(/_/g, '/');
-      const decoded = JSON.parse(atob(base64Str));
-      rawItems = decoded.items || [];
-    } else {
-      const tokenRef = doc(db, RECOVERY_COLLECTION, token);
-      const docSnap = await getDoc(tokenRef);
-      if (!docSnap.exists()) {
-        throw new Error('رابط السلة غير صالح أو منتهي الصلاحية');
+    if (!tokenData) return null;
+
+    const restoredItems: CartItem[] = [];
+    const priceChanges: { productName: string; oldPrice: number; newPrice: number }[] = [];
+    const unavailableItems: { productName: string; reason: string }[] = [];
+
+    for (const rawItem of tokenData.items) {
+      const product = catalogProducts.find((p) => p.id === rawItem.productId);
+
+      if (!product) {
+        unavailableItems.push({
+          productName: `منتج برقم #${rawItem.productId.slice(0, 6)}`,
+          reason: 'المنتج لم يعد متوفراً بالكتالوج الحقيقي',
+        });
+        continue;
       }
-      const data = docSnap.data();
-      rawItems = data.items || [];
+
+      if (!product.inStock) {
+        unavailableItems.push({
+          productName: product.name,
+          reason: 'المنتج نفد من المخزون حالياً',
+        });
+        continue;
+      }
+
+      restoredItems.push({
+        product,
+        quantity: rawItem.quantity,
+        selectedColor: rawItem.selectedColor,
+      });
     }
 
-    return revalidateCartItems(rawItems, catalogProducts);
-  } catch (error) {
-    console.warn('Failed to recover cart from token:', error);
+    return {
+      items: restoredItems,
+      priceChanges,
+      unavailableItems,
+    };
+  } catch (err) {
+    console.error('Error fetching persistent cart:', err);
     return null;
   }
-}
-
-/**
- * Revalidates raw saved item references against current server/catalog state
- */
-export function revalidateCartItems(
-  rawItems: { productId: string; quantity: number; selectedColor?: string | null }[],
-  catalogProducts: Product[]
-): RecoveredCartReport {
-  const items: CartItem[] = [];
-  const priceChanges: RecoveredCartReport['priceChanges'] = [];
-  const unavailableItems: RecoveredCartReport['unavailableItems'] = [];
-  const stockAdjustments: RecoveredCartReport['stockAdjustments'] = [];
-
-  for (const rawItem of rawItems) {
-    const product = catalogProducts.find(p => p.id === rawItem.productId);
-    if (!product) {
-      unavailableItems.push({
-        productName: `منتج #${rawItem.productId}`,
-        reason: 'لم يعد متوفراً في المتجر',
-      });
-      continue;
-    }
-
-    if (!product.inStock) {
-      unavailableItems.push({
-        productName: product.name,
-        reason: 'نفدت الكمية حالياً',
-      });
-      continue;
-    }
-
-    let finalQuantity = rawItem.quantity;
-    if (product.stockCount !== undefined && product.stockCount > 0 && finalQuantity > product.stockCount) {
-      stockAdjustments.push({
-        productName: product.name,
-        requested: rawItem.quantity,
-        available: product.stockCount,
-      });
-      finalQuantity = product.stockCount;
-    }
-
-    items.push({
-      product,
-      quantity: Math.max(1, finalQuantity),
-      selectedColor: rawItem.selectedColor || (product.colors && product.colors[0]),
-    });
-  }
-
-  return {
-    items,
-    priceChanges,
-    unavailableItems,
-    stockAdjustments,
-  };
-}
-
-/**
- * Merge new items into existing cart without creating duplicates
- */
-export function mergeCarts(existingItems: CartItem[], incomingItems: CartItem[]): CartItem[] {
-  const mergedMap = new Map<string, CartItem>();
-
-  for (const item of existingItems) {
-    const key = `${item.product.id}_${item.selectedColor || ''}`;
-    mergedMap.set(key, { ...item });
-  }
-
-  for (const item of incomingItems) {
-    const key = `${item.product.id}_${item.selectedColor || ''}`;
-    if (mergedMap.has(key)) {
-      const existing = mergedMap.get(key)!;
-      const maxStock = item.product.stockCount !== undefined ? item.product.stockCount : 99;
-      const newQty = Math.min(existing.quantity + item.quantity, maxStock);
-      mergedMap.set(key, { ...existing, quantity: newQty });
-    } else {
-      mergedMap.set(key, { ...item });
-    }
-  }
-
-  return Array.from(mergedMap.values());
 }

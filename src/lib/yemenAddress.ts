@@ -1,184 +1,97 @@
-import { STORE_INFO } from '../data/mockData';
-import { db } from './firebase';
-import { collection, doc, setDoc, getDocs, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { STORE_INFO } from '@/components/storefront/constants';
 
 export interface YemenAddress {
   id: string;
-  label: 'المنزل' | 'العمل' | 'هدية' | 'آخر';
   recipientName: string;
-  primaryPhone: string;
-  alternativePhone?: string;
+  phone: string;
   governorate: string;
-  district: string;
-  street: string;
+  district?: string;
+  streetName: string;
   nearestLandmark: string;
-  deliveryNotes?: string;
-  isDefault?: boolean;
-  createdAt?: string;
+  label: 'المنزل' | 'العمل' | 'هدية' | 'آخر';
+  isDefault: boolean;
 }
-
-const ADDRESS_LOCAL_KEY = 'indexes_yemen_addresses_v1';
-const ADDRESS_COLLECTION = 'customer_addresses';
 
 export const YEMEN_GOVERNORATES = STORE_INFO.governorates;
 
-export const YEMEN_PHONE_PREFIXES = ['77', '73', '78', '71', '70', '01', '02', '03', '04', '05', '06', '07'];
-
 /**
- * Clean and normalize a Yemeni phone number
+ * Validate and normalize Yemeni phone numbers
  */
-export function normalizeYemenPhone(input: string): string {
-  if (!input) return '';
-  // Remove spaces, dashes, +967 or 00967
-  let cleaned = input.replace(/\D/g, '');
-  if (cleaned.startsWith('967')) {
-    cleaned = cleaned.substring(3);
-  }
-  if (cleaned.startsWith('0') && cleaned.length > 9) {
-    cleaned = cleaned.substring(1);
-  }
-  return cleaned;
-}
+export function validateYemenPhone(rawPhone: string): { isValid: boolean; normalized: string; message?: string } {
+  if (!rawPhone) return { isValid: false, normalized: '', message: 'يرجى إدخال رقم الهاتف' };
 
-/**
- * Validate Yemeni Phone Number
- */
-export function validateYemenPhone(phone: string): { isValid: boolean; error?: string } {
-  const normalized = normalizeYemenPhone(phone);
-  if (!normalized) {
-    return { isValid: false, error: 'يرجى إدخال رقم الهاتف' };
+  let digits = rawPhone.replace(/\D/g, '');
+  if (digits.startsWith('967')) digits = digits.slice(3);
+  if (digits.startsWith('00967')) digits = digits.slice(5);
+
+  if (digits.length === 10 && digits.startsWith('0')) {
+    digits = digits.slice(1);
   }
 
-  if (normalized.length !== 9) {
-    return { isValid: false, error: 'رقم الهاتف يجب أن يتكون من 9 أرقام (مثال: 771234567)' };
-  }
-
-  const prefix = normalized.substring(0, 2);
-  if (!YEMEN_PHONE_PREFIXES.includes(prefix)) {
-    return { isValid: false, error: 'بداية الرقم غير صحيحة. يجب أن يبدأ بـ 77، 73، 78، 71، 70 أو رمز المحافظة' };
-  }
-
-  return { isValid: true };
-}
-
-/**
- * Calculate shipping fee based on governorate and cart total
- */
-export function calculateYemenShipping(
-  governorate: string,
-  subtotalYER: number
-): { shippingFeeYER: number; isFreeShipping: boolean; estimatedDays: string } {
-  if (subtotalYER >= STORE_INFO.freeShippingThresholdYER) {
+  if (digits.length !== 9) {
     return {
-      shippingFeeYER: 0,
-      isFreeShipping: true,
-      estimatedDays: governorate.includes('صنعاء') ? 'خلال 24 ساعة' : 'من 2 إلى 3 أيام',
+      isValid: false,
+      normalized: digits,
+      message: 'رقم الهاتف يجب أن يتكون من 9 أرقام (مثال: 771370740)',
     };
   }
 
-  // Capital & Sanaa Governorate discounted delivery
-  if (governorate.includes('صنعاء') || governorate.includes('أمانة العاصمة')) {
+  const validPrefixes = ['77', '78', '73', '71', '70', '01', '02', '03', '04', '05', '06', '07'];
+  const hasValidPrefix = validPrefixes.some((p) => digits.startsWith(p));
+
+  if (!hasValidPrefix) {
     return {
-      shippingFeeYER: 1500,
-      isFreeShipping: false,
-      estimatedDays: 'خلال 24 ساعة (توصيل مباشر 🛵)',
+      isValid: false,
+      normalized: digits,
+      message: 'يرجى إدخال رقم يمني يبدأ بـ (77, 78, 73, 71, 70) أو مفتاح محافظة أرضي',
     };
   }
 
-  // Main cities (Aden, Taiz, Ibb, Hodeidah, Dhamar)
-  if (['عدن', 'تعز', 'إب', 'الحديدة', 'ذمار'].some(city => governorate.includes(city))) {
-    return {
-      shippingFeeYER: 2500,
-      isFreeShipping: false,
-      estimatedDays: 'من 24 إلى 48 ساعة 🚚',
-    };
-  }
-
-  // Other governorates
-  return {
-    shippingFeeYER: 3500,
-    isFreeShipping: false,
-    estimatedDays: 'من 2 إلى 4 أيام عمل 📦',
-  };
+  return { isValid: true, normalized: digits };
 }
 
-/**
- * Local & Firestore Address Book Management
- */
+const STORAGE_KEY = 'indexes_saved_yemen_addresses';
+
 export function getSavedAddressesLocal(): YemenAddress[] {
   try {
-    const raw = localStorage.getItem(ADDRESS_LOCAL_KEY);
-    if (raw) {
-      const addresses = JSON.parse(raw);
-      if (Array.isArray(addresses)) return addresses;
-    }
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? JSON.parse(saved) : [];
   } catch {
-    // Ignore error
+    return [];
   }
-  return [];
 }
 
-export function saveAddressLocal(address: Omit<YemenAddress, 'id'> & { id?: string }): YemenAddress {
-  const addresses = getSavedAddressesLocal();
-  const id = address.id || `addr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const fullAddress: YemenAddress = {
-    ...address,
-    id,
-    createdAt: new Date().toISOString(),
-  };
+export function saveAddressLocal(address: YemenAddress): YemenAddress[] {
+  const current = getSavedAddressesLocal();
+  let updated = current.filter((a) => a.id !== address.id);
 
-  const updated = [fullAddress, ...addresses.filter(a => a.id !== id)];
-  try {
-    localStorage.setItem(ADDRESS_LOCAL_KEY, JSON.stringify(updated));
-  } catch (err) {
-    console.warn('Failed to save address locally:', err);
+  if (address.isDefault) {
+    updated = updated.map((a) => ({ ...a, isDefault: false }));
   }
 
-  // Sync with Firestore asynchronously
-  syncAddressToFirestore(fullAddress).catch(() => {});
-
-  return fullAddress;
+  updated.unshift(address);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  } catch (err) {
+    console.warn('Failed to save address:', err);
+  }
+  return updated;
 }
 
 export function deleteAddressLocal(addressId: string): YemenAddress[] {
-  const addresses = getSavedAddressesLocal().filter(a => a.id !== addressId);
+  const current = getSavedAddressesLocal();
+  const updated = current.filter((a) => a.id !== addressId);
   try {
-    localStorage.setItem(ADDRESS_LOCAL_KEY, JSON.stringify(addresses));
-  } catch {
-    // Ignore error
-  }
-
-  // Delete from Firestore
-  deleteDoc(doc(db, ADDRESS_COLLECTION, addressId)).catch(() => {});
-
-  return addresses;
-}
-
-async function syncAddressToFirestore(address: YemenAddress): Promise<void> {
-  try {
-    const ref = doc(db, ADDRESS_COLLECTION, address.id);
-    await setDoc(ref, {
-      ...address,
-      updatedAtServer: serverTimestamp(),
-    }, { merge: true });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
-    console.warn('Firestore address sync warning:', err);
+    console.warn('Failed to delete address:', err);
   }
+  return updated;
 }
 
-export async function fetchAddressesFromFirestore(): Promise<YemenAddress[]> {
-  try {
-    const snapshot = await getDocs(collection(db, ADDRESS_COLLECTION));
-    const items: YemenAddress[] = [];
-    snapshot.forEach(docSnap => {
-      items.push({ id: docSnap.id, ...docSnap.data() } as YemenAddress);
-    });
-    if (items.length > 0) {
-      localStorage.setItem(ADDRESS_LOCAL_KEY, JSON.stringify(items));
-      return items;
-    }
-  } catch {
-    // Fallback
-  }
-  return getSavedAddressesLocal();
+export function calculateYemenShipping(governorate: string, subtotalYER: number): number {
+  if (subtotalYER >= STORE_INFO.freeShippingThresholdYER) return 0;
+  if (governorate.includes('صنعاء')) return 2000;
+  if (governorate.includes('عدن') || governorate.includes('تعز') || governorate.includes('إب')) return 3500;
+  return 4500;
 }

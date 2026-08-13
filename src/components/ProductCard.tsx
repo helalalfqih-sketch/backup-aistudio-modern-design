@@ -2,16 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
+import { getSmartProductImage } from '../lib/productImages';
 import { Heart, ShoppingCart, Star, Sparkles, Eye, ZoomIn, X, Share2, Check, Flame, AlertTriangle, Clock } from 'lucide-react';
-
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
 
 interface ProductCardProps {
   product: Product;
   currency: Currency;
   isFavorite: boolean;
   onToggleFavorite: (product: Product) => void;
-  onAddToCart: (product: Product, selectedColor?: string) => void;
+  onAddToCart: (product: Product, selectedColor?: string, startCoords?: { startX: number; startY: number }) => void;
   onSelectProduct: (product: Product) => void;
   variant?: 'horizontal' | 'grid';
   index?: number;
@@ -45,10 +44,24 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }
   }, [product]);
 
-  const images =
-    product.gallery && product.gallery.length > 0
-      ? [product.image, ...product.gallery.filter((img) => img !== product.image)]
-      : [product.image];
+  const images = React.useMemo(() => {
+    const list: string[] = [];
+    const seen = new Set<string>();
+    const add = (url: string | undefined | null) => {
+      if (url && typeof url === 'string') {
+        const clean = url.trim();
+        if (clean && !clean.startsWith('data:image/svg') && !seen.has(clean)) {
+          seen.add(clean);
+          list.push(clean);
+        }
+      }
+    };
+    add(product.image);
+    if (Array.isArray(product.gallery)) {
+      product.gallery.forEach(add);
+    }
+    return list;
+  }, [product.image, product.gallery]);
 
   const currentImage = images[selectedImageIndex] || product.image;
 
@@ -137,11 +150,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="relative w-full aspect-4/3 sm:aspect-square bg-[var(--color-surface-2)] p-2 sm:p-3 flex items-center justify-center overflow-hidden">
           {/* Primary Image */}
           <img
-            src={product.image || FALLBACK_IMAGE}
+            src={getSmartProductImage(product.name, product.category, product.image)}
             alt={product.name}
-            onError={(e) => { e.currentTarget.src = FALLBACK_IMAGE; }}
+            onError={(e) => {
+              e.currentTarget.src = getSmartProductImage(product.name, product.category);
+            }}
             className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105"
             loading="lazy"
+            decoding="async"
           />
 
           {/* Top-Right Promotional Badge (Max 1) */}
@@ -213,33 +229,59 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Primary Action Row: Dominant Add-to-Cart & Secondary Quick View */}
             <div className="flex items-center gap-1.5 pt-1">
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.92 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onAddToCart(product, selectedColor);
+                  onAddToCart(product, selectedColor, { startX: e.clientX, startY: e.clientY });
                   setIsQuickAdded(true);
                   setTimeout(() => setIsQuickAdded(false), 1800);
                 }}
-                className={`flex-1 py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer ${
+                className={`relative flex-1 py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer overflow-hidden ${
                   isQuickAdded
-                    ? 'bg-emerald-500 text-white shadow-emerald-500/30'
-                    : 'bg-[#2F6BFF] hover:bg-[#2458D8] active:scale-95 text-white shadow-sm shadow-blue-600/20'
+                    ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 scale-102'
+                    : 'bg-[#2F6BFF] hover:bg-[#2458D8] text-white shadow-sm shadow-blue-600/20'
                 }`}
                 title="إضافة المنتج للسلة"
               >
-                {isQuickAdded ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>تمت الإضافة!</span>
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>إضافة للسلة</span>
-                  </>
+                <AnimatePresence mode="wait">
+                  {isQuickAdded ? (
+                    <motion.div
+                      key="added"
+                      initial={{ opacity: 0, scale: 0.5, rotate: -20 }}
+                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                      exit={{ opacity: 0, scale: 0.5 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5 text-white" />
+                      <span>تمت الإضافة!</span>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="add"
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5" />
+                      <span>إضافة للسلة</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+                {/* Visual ripple glow when added */}
+                {isQuickAdded && (
+                  <motion.span
+                    initial={{ scale: 0, opacity: 0.8 }}
+                    animate={{ scale: 2.5, opacity: 0 }}
+                    transition={{ duration: 0.6 }}
+                    className="absolute inset-0 bg-white/30 rounded-full pointer-events-none"
+                  />
                 )}
-              </button>
+              </motion.button>
 
               <button
                 type="button"
@@ -320,9 +362,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 style={{ touchAction: 'pan-y' }}
               >
                 <img
-                  src={currentImage || FALLBACK_IMAGE}
+                  src={getSmartProductImage(product.name, product.category, currentImage)}
                   alt={product.name}
-                  onError={(e) => { e.currentTarget.src = FALLBACK_IMAGE; }}
+                  onError={(e) => {
+                    e.currentTarget.src = getSmartProductImage(product.name, product.category);
+                  }}
                   className="max-h-full max-w-full object-contain p-2"
                 />
 

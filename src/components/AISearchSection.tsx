@@ -1,14 +1,15 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform, useReducedMotion } from 'motion/react';
 import { Product, Currency } from '../types';
-import { PRODUCTS } from '../data/mockData';
 import { formatPrice } from '../lib/currency';
 import { Bot, Sparkles, Search, Headphones, Radio, Camera, Watch, Gamepad2, Zap, Tag, ArrowLeft, History, X } from 'lucide-react';
 import { getRecentSearches, saveRecentSearch, removeRecentSearch, clearRecentSearches } from '../lib/searchHistory';
 
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
+import { getSmartProductImage } from '../lib/productImages';
+
 const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
-  e.currentTarget.src = FALLBACK_IMAGE;
+  const altName = e.currentTarget.alt || '';
+  e.currentTarget.src = getSmartProductImage(altName);
 };
 
 // Helper function to highlight query match in product names and categories
@@ -29,6 +30,7 @@ const highlightMatch = (text: string, queryText: string) => {
 };
 
 interface AISearchSectionProps {
+  products?: Product[];
   onFilteredProductsChange?: (products: Product[]) => void;
   onSelectProduct: (product: Product) => void;
   currency: Currency;
@@ -36,6 +38,7 @@ interface AISearchSectionProps {
 }
 
 export const AISearchSection: React.FC<AISearchSectionProps> = ({
+  products = [],
   onSelectProduct,
   currency,
   onSearchQuerySubmit,
@@ -78,14 +81,14 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
     const categoriesSet = new Set<string>();
     
     // Find matching categories
-    PRODUCTS.forEach((p) => {
+    products.forEach((p) => {
       if (p.category && p.category.toLowerCase().includes(trimmedQuery)) {
         categoriesSet.add(p.category);
       }
     });
 
     // Find matching products (title, subtitle, category, description)
-    const matchingProducts = PRODUCTS.filter((p) => {
+    const matchingProducts = products.filter((p) => {
       const nameMatch = p.name.toLowerCase().includes(trimmedQuery);
       const categoryMatch = p.category ? p.category.toLowerCase().includes(trimmedQuery) : false;
       const subtitleMatch = p.subtitle ? p.subtitle.toLowerCase().includes(trimmedQuery) : false;
@@ -154,7 +157,7 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: textToSearch,
-          products: PRODUCTS,
+          products: products,
         }),
       });
 
@@ -164,13 +167,13 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
 
       let matchedProds: Product[] = [];
       if (Array.isArray(data.matchedProductIds) && data.matchedProductIds.length > 0) {
-        matchedProds = PRODUCTS.filter((p) => data.matchedProductIds.includes(p.id));
+        matchedProds = products.filter((p) => data.matchedProductIds.includes(p.id));
       }
 
       // If no exact matches from AI array, perform smart keyword search
       if (matchedProds.length === 0) {
         const terms = textToSearch.toLowerCase().split(' ');
-        matchedProds = PRODUCTS.filter((p) =>
+        matchedProds = products.filter((p) =>
           terms.some(
             (term) =>
               p.name.toLowerCase().includes(term) ||
@@ -185,14 +188,14 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
         aiSummary:
           data.aiSummary ||
           `تم تحليل طلبك "${textToSearch}" وعرض المنتجات الأكثر ملاءمة.`,
-        matchedProducts: matchedProds.length > 0 ? matchedProds : PRODUCTS.slice(0, 4),
+        matchedProducts: matchedProds.length > 0 ? matchedProds : products.slice(0, 4),
         recommendedKeywords: data.recommendedKeywords || ['ضمان متجر إندكس', 'أصلي 100%'],
       });
     } catch (err) {
       console.error('AI Search Error:', err);
       // Smart Fallback
       const terms = textToSearch.toLowerCase().split(' ');
-      const matchedProds = PRODUCTS.filter((p) =>
+      const matchedProds = products.filter((p) =>
         terms.some(
           (term) =>
             p.name.toLowerCase().includes(term) ||
@@ -203,7 +206,7 @@ export const AISearchSection: React.FC<AISearchSectionProps> = ({
 
       setAiResult({
         aiSummary: `نتائج البحث الذكي عن "${textToSearch}": إندكس يقدم أفضل الخيارات المتطابقة.`,
-        matchedProducts: matchedProds.length > 0 ? matchedProds : PRODUCTS.slice(0, 3),
+        matchedProducts: matchedProds.length > 0 ? matchedProds : products.slice(0, 3),
       });
     } finally {
       setLoading(false);

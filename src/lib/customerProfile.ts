@@ -1,18 +1,8 @@
-import { db } from './firebase';
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  collection,
-  query,
-  where,
-  getDocs,
-  onSnapshot,
-  orderBy,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { OrderStatus } from '../types';
+/**
+ * customerProfile.ts — localStorage-based customer profile (no Firebase)
+ * Orders are fetched from Supabase via existing order-functions.
+ */
+import { OrderStatus } from '@/components/storefront/types';
 
 export interface SavedAddress {
   id: string;
@@ -49,9 +39,7 @@ export interface GuestDeviceProfile {
   rememberDevice: boolean;
 }
 
-const USERS_COLLECTION = 'users';
-const ORDERS_COLLECTION = 'orders';
-
+const PROFILE_STORAGE_KEY = 'indexes_customer_profile_v2';
 const GUEST_STORAGE_KEY = 'indexes_guest_profile_v2';
 const CHECKOUT_DRAFT_KEY = 'indexes_checkout_draft_v1';
 
@@ -69,7 +57,7 @@ export function normalizePhoneDigits(input: string): string {
 }
 
 /**
- * Format phone string for clean presentation or masking
+ * Format phone string for presentation or masking
  */
 export function maskPhoneNumber(phone: string): string {
   const clean = normalizePhoneDigits(phone).replace(/[^\d]/g, '');
@@ -80,25 +68,21 @@ export function maskPhoneNumber(phone: string): string {
 }
 
 /**
- * Fetch customer profile from Firestore
+ * Fetch customer profile — localStorage only
  */
 export async function getCustomerProfile(uid: string): Promise<CustomerProfile | null> {
   if (!uid) return null;
   try {
-    const userDocRef = doc(db, USERS_COLLECTION, uid);
-    const snap = await getDoc(userDocRef);
-    if (snap.exists()) {
-      return { uid, ...snap.data() } as CustomerProfile;
-    }
-    return null;
-  } catch (err) {
-    console.warn('Failed to fetch customer profile:', err);
+    const raw = localStorage.getItem(`${PROFILE_STORAGE_KEY}_${uid}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as CustomerProfile;
+  } catch {
     return null;
   }
 }
 
 /**
- * Save or update customer profile in Firestore
+ * Save/update customer profile — localStorage only
  */
 export async function saveCustomerProfile(
   uid: string,
@@ -106,7 +90,6 @@ export async function saveCustomerProfile(
 ): Promise<CustomerProfile> {
   if (!uid) throw new Error('User ID is required to save profile');
 
-  const docRef = doc(db, USERS_COLLECTION, uid);
   const existing = await getCustomerProfile(uid);
 
   const updatedProfile: CustomerProfile = {
@@ -114,7 +97,7 @@ export async function saveCustomerProfile(
     fullName: profileData.fullName ?? existing?.fullName ?? '',
     phone: normalizePhoneDigits(profileData.phone ?? existing?.phone ?? ''),
     altPhone: profileData.altPhone !== undefined ? normalizePhoneDigits(profileData.altPhone) : existing?.altPhone,
-    preferredGovernorate: profileData.preferredGovernorate ?? existing?.preferredGovernorate ?? 'صنعاء',
+    preferredGovernorate: profileData.preferredGovernorate ?? existing?.preferredGovernorate ?? 'أمانة العاصمة صنعاء',
     deliveryInstructions: profileData.deliveryInstructions ?? existing?.deliveryInstructions,
     autofillEnabled: profileData.autofillEnabled ?? existing?.autofillEnabled ?? true,
     preferredPaymentMethod: profileData.preferredPaymentMethod ?? existing?.preferredPaymentMethod ?? 'cash',
@@ -122,7 +105,7 @@ export async function saveCustomerProfile(
     updatedAt: new Date().toISOString(),
   };
 
-  await setDoc(docRef, { ...updatedProfile, serverUpdatedAt: serverTimestamp() }, { merge: true });
+  localStorage.setItem(`${PROFILE_STORAGE_KEY}_${uid}`, JSON.stringify(updatedProfile));
   return updatedProfile;
 }
 
@@ -140,7 +123,7 @@ export async function addCustomerAddress(
   const created: SavedAddress = {
     ...newAddress,
     id: addressId,
-    recipientPhone: newAddress.recipientPhone ? normalizePhoneDigits(newAddress.recipientPhone) : undefined,
+    recipientPhone: newAddress.recipientPhone ? normalizePhoneDigits(newAddress.recipientPhone) : '',
     isDefault: newAddress.isDefault || existingAddresses.length === 0,
   };
 
@@ -184,6 +167,25 @@ export async function setDefaultCustomerAddress(uid: string, addressId: string):
 
   await saveCustomerProfile(uid, { addresses: updatedList });
   return updatedList;
+}
+
+/**
+ * Real-time-like subscription to customer orders via localStorage cache
+ * (Actual real-time done via useSuspenseQuery in routes)
+ */
+export function subscribeToCustomerOrders(
+  _userId: string,
+  callback: (orders: OrderStatus[], loading: boolean, error?: string) => void
+): () => void {
+  // Return cached orders from localStorage if any
+  try {
+    const raw = localStorage.getItem('indexes_user_orders_cache');
+    const cached = raw ? (JSON.parse(raw) as OrderStatus[]) : [];
+    callback(cached, false);
+  } catch {
+    callback([], false);
+  }
+  return () => {};
 }
 
 /**
@@ -241,52 +243,4 @@ export function clearCheckoutDraft(): void {
   } catch (e) {
     console.warn('Failed to clear checkout draft', e);
   }
-}
-
-/**
- * Real-time subscription to authenticated user's orders in Firestore
- */
-export function subscribeToCustomerOrders(
-  userId: string,
-  callback: (orders: OrderStatus[], loading: boolean, error?: string) => void
-): () => void {
-  if (!userId) {
-    callback([], false);
-    return () => {};
-  }
-
-  const ordersRef = collection(db, ORDERS_COLLECTION);
-  const q = query(ordersRef, where('userId', '==', userId));
-
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const orders: OrderStatus[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        orders.push({
-          id: docSnap.id,
-          orderNumber: data.orderNumber || docSnap.id,
-          customerName: data.customerName || '',
-          phone: data.phone || '',
-          governorate: data.governorate || '',
-          address: data.address || '',
-          items: data.items || [],
-          totalPriceYER: data.totalPriceYER || 0,
-          status: data.status || 'received',
-          statusLabel: data.statusLabel || 'تم استلام الطلب',
-          date: data.date || new Date().toLocaleDateString('ar-YE'),
-          paymentMethod: data.paymentMethod || 'الدفع عند الاستلام',
-        } as OrderStatus);
-      });
-
-      // Sort client-side by createdAt / date descending
-      orders.sort((a, b) => b.id.localeCompare(a.id));
-      callback(orders, false);
-    },
-    (err) => {
-      console.warn('Customer orders subscription warning:', err);
-      callback([], false, 'لم نتمكن من جلب الطلبات مباشرة. يمكنك البحث برقم الطلب.');
-    }
-  );
 }

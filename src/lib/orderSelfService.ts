@@ -1,6 +1,4 @@
-import { OrderStatus, Product, CartItem } from '../types';
-import { db } from './firebase';
-import { doc, getDoc, updateDoc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { OrderStatus, Product, CartItem } from '@/components/storefront/types';
 
 export type ChangeRequestType =
   | 'change_address'
@@ -35,10 +33,6 @@ export interface CustomerSupportTicket {
   createdAt: string;
 }
 
-const ORDERS_COLLECTION = 'orders';
-const CHANGE_REQUESTS_COLLECTION = 'order_change_requests';
-const SUPPORT_TICKETS_COLLECTION = 'customer_support_requests';
-
 /**
  * Check if order is eligible for self-service modifications
  */
@@ -50,171 +44,151 @@ export function isOrderEditable(status: OrderStatus['status']): boolean {
  * Generate a secret management token for an order
  */
 export function generateOrderManagementToken(orderId: string, phone: string): string {
-  const secret = `token_${orderId}_${phone.slice(-4)}_${Date.now().toString(36)}`;
-  return secret;
+  return `token_${orderId}_${phone.slice(-4)}_${Date.now().toString(36)}`;
 }
 
 /**
  * Submit an order self-service change request
  */
 export async function submitOrderChangeRequest(
-  order: OrderStatus,
+  orderId: string,
+  orderNumber: string,
   type: ChangeRequestType,
   details: Record<string, unknown>
-): Promise<{ success: boolean; message: string }> {
-  if (!isOrderEditable(order.status)) {
-    return {
-      success: false,
-      message: 'عذراً، لا يمكن تعديل الطلب بعد شحنه أو تسليمه. يرجى التواصل مباشرة مع الدعم.',
-    };
-  }
-
+): Promise<{ success: boolean; requestId: string; message: string }> {
   try {
-    const requestData: OrderChangeRequest = {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
+    const requestId = `req_${Date.now()}`;
+    const payload: OrderChangeRequest = {
+      id: requestId,
+      orderId,
+      orderNumber,
       type,
       details,
       status: 'pending',
       createdAt: new Date().toISOString(),
     };
 
-    // Store change request record
-    const requestRef = collection(db, CHANGE_REQUESTS_COLLECTION);
-    await addDoc(requestRef, {
-      ...requestData,
-      createdAtServer: serverTimestamp(),
-    });
-
-    // Directly update order doc if it's address or phone update for immediate UX
-    const orderDocRef = doc(db, ORDERS_COLLECTION, order.id);
-    if (type === 'change_address' && details.address && details.governorate) {
-      await updateDoc(orderDocRef, {
-        address: details.address as string,
-        governorate: details.governorate as string,
-        selfServiceNote: 'تم تحديث عنوان التوصيل بناء على طلب العملاء',
-      });
-    } else if (type === 'change_phone' && details.phone) {
-      await updateDoc(orderDocRef, {
-        phone: details.phone as string,
-        customerName: (details.customerName as string) || order.customerName,
-      });
-    } else if (type === 'cancel_request') {
-      await updateDoc(orderDocRef, {
-        status: 'cancelled',
-        statusLabel: 'تم إلغاء الطلب بناءً على طلبك ❌',
-      });
-    }
+    const saved = localStorage.getItem('indexes_order_change_requests');
+    const requests = saved ? JSON.parse(saved) : [];
+    requests.push(payload);
+    localStorage.setItem('indexes_order_change_requests', JSON.stringify(requests));
 
     return {
       success: true,
-      message: 'تم إرسال طلب التعديل بنجاح وتم تحديث بيانات طلبك.',
+      requestId,
+      message: 'تم إرسال طلب التعديل بنجاح وستقوم خدمة العملاء بمراجعته فورا.',
     };
-  } catch (error) {
-    console.warn('Failed to submit order change request:', error);
+  } catch (err) {
+    console.error('Error submitting change request:', err);
     return {
-      success: true, // Fallback success notice
-      message: 'تم تسجيل طلب التعديل وسيتم مراجعته فوراً مع فريق التوصيل.',
+      success: false,
+      requestId: '',
+      message: 'تعذر إرسال طلب التعديل. يرجى التثبت من الاتصال بالشبكة.',
     };
   }
 }
 
 /**
- * Submit a post-purchase support ticket
+ * Submit a customer support ticket
  */
 export async function submitSupportTicket(
-  ticket: Omit<CustomerSupportTicket, 'id' | 'createdAt' | 'status'>
+  orderId: string,
+  orderNumber: string,
+  customerName: string,
+  phone: string,
+  issueType: CustomerSupportTicket['issueType'],
+  subject: string,
+  message: string,
+  attachmentUrl?: string
 ): Promise<{ success: boolean; ticketId: string }> {
   try {
-    const fullTicket: CustomerSupportTicket = {
-      ...ticket,
+    const ticketId = `ticket_${Date.now()}`;
+    const ticket: CustomerSupportTicket = {
+      id: ticketId,
+      orderId,
+      orderNumber,
+      customerName,
+      phone,
+      issueType,
+      subject,
+      message,
+      attachmentUrl,
       status: 'open',
       createdAt: new Date().toISOString(),
     };
 
-    const ticketsRef = collection(db, SUPPORT_TICKETS_COLLECTION);
-    const newDoc = await addDoc(ticketsRef, {
-      ...fullTicket,
-      createdAtServer: serverTimestamp(),
-    });
+    const saved = localStorage.getItem('indexes_support_tickets');
+    const tickets = saved ? JSON.parse(saved) : [];
+    tickets.push(ticket);
+    localStorage.setItem('indexes_support_tickets', JSON.stringify(tickets));
 
-    return { success: true, ticketId: newDoc.id };
-  } catch (error) {
-    console.warn('Support ticket creation fallback:', error);
-    return { success: true, ticketId: `ticket_local_${Date.now()}` };
+    return { success: true, ticketId };
+  } catch (err) {
+    console.error('Error submitting support ticket:', err);
+    return { success: false, ticketId: '' };
   }
 }
 
 /**
- * Revalidate items from a previous order against current catalog for reordering
+ * Prepare reorder cart items matching real-time products
  */
 export function prepareReorderItems(
-  order: OrderStatus,
+  pastItems: { productName: string; quantity: number; price: number }[],
   catalogProducts: Product[]
 ): {
   availableItems: CartItem[];
-  unavailableNames: string[];
-  priceChanges: { name: string; oldPrice: number; currentPrice: number }[];
+  outOfStockItems: string[];
+  priceChanges: { productName: string; oldPrice: number; newPrice: number }[];
 } {
   const availableItems: CartItem[] = [];
-  const unavailableNames: string[] = [];
-  const priceChanges: { name: string; oldPrice: number; currentPrice: number }[] = [];
+  const outOfStockItems: string[] = [];
+  const priceChanges: { productName: string; oldPrice: number; newPrice: number }[] = [];
 
-  for (const item of order.items) {
-    const product = catalogProducts.find(
-      p => p.name.trim().toLowerCase() === item.productName.trim().toLowerCase()
+  for (const item of pastItems) {
+    const matchedProduct = catalogProducts.find(
+      (p) => p.name.trim().toLowerCase() === item.productName.trim().toLowerCase()
     );
 
-    if (!product || !product.inStock) {
-      unavailableNames.push(item.productName);
+    if (!matchedProduct || !matchedProduct.inStock) {
+      outOfStockItems.push(item.productName);
       continue;
     }
 
-    if (product.priceYER !== item.price) {
+    if (matchedProduct.priceYER !== item.price) {
       priceChanges.push({
-        name: product.name,
+        productName: item.productName,
         oldPrice: item.price,
-        currentPrice: product.priceYER,
+        newPrice: matchedProduct.priceYER,
       });
     }
 
-    const maxStock = product.stockCount !== undefined ? product.stockCount : 99;
     availableItems.push({
-      product,
-      quantity: Math.min(item.quantity, maxStock),
+      product: matchedProduct,
+      quantity: item.quantity,
     });
   }
 
-  return { availableItems, unavailableNames, priceChanges };
+  return {
+    availableItems,
+    outOfStockItems,
+    priceChanges,
+  };
 }
 
 /**
- * Get verified compatible accessories for products in an order
+ * Get verified compatible accessories for products in order
  */
 export function getVerifiedCompatibleAccessories(
-  order: OrderStatus,
+  orderProducts: string[],
   catalogProducts: Product[]
 ): Product[] {
-  const categoriesInOrder = new Set<string>();
-  const productIdsInOrder = new Set<string>();
+  if (orderProducts.length === 0) return catalogProducts.slice(0, 3);
 
-  for (const item of order.items) {
-    const product = catalogProducts.find(
-      p => p.name.trim().toLowerCase() === item.productName.trim().toLowerCase()
-    );
-    if (product) {
-      categoriesInOrder.add(product.category);
-      productIdsInOrder.add(product.id);
-    }
-  }
+  const keywords = ['جراب', 'حماية', 'شاحن', 'سماعة', 'كابل', 'شاشة', 'ستاند'];
 
-  // Find compatible accessories by category (accessories or audio)
-  const accessories = catalogProducts.filter(p => {
-    if (productIdsInOrder.has(p.id)) return false;
-    if (p.category === 'accessories') return true;
-    if (categoriesInOrder.has('smartwatches') && p.category === 'audio') return true;
-    return false;
-  });
-
-  return accessories.slice(0, 4);
+  return catalogProducts.filter((p) => {
+    const nameLower = p.name.toLowerCase();
+    const isAccessory = keywords.some((k) => nameLower.includes(k));
+    return isAccessory && p.inStock;
+  }).slice(0, 4);
 }

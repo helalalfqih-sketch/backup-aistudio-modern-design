@@ -14,9 +14,11 @@ import { Product, Currency } from '../types';
 import { formatPrice } from '../lib/currency';
 import { useLiteMode } from '../lib/liteMode';
 
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80';
+import { getSmartProductImage } from '../lib/productImages';
+
 const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
-  e.currentTarget.src = FALLBACK_IMAGE;
+  const altName = e.currentTarget.alt || '';
+  e.currentTarget.src = getSmartProductImage(altName);
 };
 
 // Helper to verify WebGL capability before rendering 3D canvas

@@ -1,14 +1,15 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { STORE_INFO } from '../data/mockData';
-import { MessageCircle, MapPin, Truck, Package, Facebook, Instagram, PhoneCall } from 'lucide-react';
+import { MessageCircle, MapPin, Truck, Package, Facebook, Instagram, PhoneCall, ShieldCheck } from 'lucide-react';
 import { StoreLogo } from './StoreLogo';
 
 interface StoreFooterProps {
   onOpenTracker: () => void;
+  onOpenAdmin?: () => void;
 }
 
-export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenTracker }) => {
+export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenTracker, onOpenAdmin }) => {
   const whatsappUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
     'السلام عليكم، أود الاستفسار عن منتجات متجر إندكس'
   )}`;
@@ -121,8 +122,19 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenTracker }) => {
 
       </div>
 
-      <div className="mt-6 text-center text-gray-500 text-xs">
-        جميع الحقوق محفوظة © {new Date().getFullYear()} متجر إندكس - INDEXES STORE
+      <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-gray-500 text-xs dir-rtl border-t border-[var(--color-border-subtle)] pt-4">
+        <div>
+          جميع الحقوق محفوظة © {new Date().getFullYear()} متجر إندكس - INDEXES STORE
+        </div>
+        {onOpenAdmin && (
+          <button
+            onClick={onOpenAdmin}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-900/30 hover:bg-purple-800/50 border border-purple-500/30 text-purple-300 font-bold text-xs transition-all cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 text-purple-400" />
+            <span>بوابة لوحة التحكم والإدارة 🛡️</span>
+          </button>
+        )}
       </div>
     </motion.footer>
   );

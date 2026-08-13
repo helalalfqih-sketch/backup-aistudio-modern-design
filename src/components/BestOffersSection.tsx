@@ -129,7 +129,7 @@ export const BestOffersSection: React.FC<BestOffersSectionProps> = ({
   };
 
   return (
-    <section className="py-3 relative">
+    <section className="py-3 relative" id="best-offers-section">
       {/* Header with Flash Deal Badge & Live Countdown Timer */}
       <div className="px-4 sm:px-6 flex flex-wrap justify-between items-center gap-2 mb-3 dir-rtl">
         <div className="flex items-center gap-3">

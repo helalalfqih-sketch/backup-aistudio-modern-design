@@ -1,49 +1,8 @@
-import { Product, Currency, OrderStatus } from '../types';
+import { Product } from "@/components/storefront/types";
 
-// ============================================================================
-// RELEASE 1 CONTRACTS (Customer Convenience Foundation)
-// ============================================================================
-
-export interface LiteModeConfig {
-  active: boolean;
-  preference: 'auto' | 'on' | 'off';
-  isOffline: boolean;
-  disableWebGL: boolean;
-  disableVideoAutoplay: boolean;
-  lowResImages: boolean;
-}
-
-export interface RecoverableCartToken {
-  tokenId: string;
-  itemsCount: number;
-  expiresAt: string;
-  shareUrl: string;
-}
-
-export interface YemenDeliveryAddress {
-  id: string;
-  label: 'المنزل' | 'العمل' | 'هدية' | 'آخر';
-  recipientName: string;
-  primaryPhone: string;
-  alternativePhone?: string;
-  governorate: string;
-  district: string;
-  street: string;
-  nearestLandmark: string;
-  deliveryNotes?: string;
-  coordinates?: { lat: number; lng: number };
-}
-
-export interface OrderSelfServiceAction {
-  orderId: string;
-  actionType: 'change_address' | 'change_phone' | 'delivery_notes' | 'reschedule' | 'cancel_request' | 'nominate_recipient';
-  payload: Record<string, unknown>;
-  status: 'pending' | 'approved' | 'rejected';
-}
-
-// ============================================================================
-// RELEASE 2 CONTRACTS (Intelligent Shopping Assistant - Feature Flagged Off)
-// ============================================================================
+// ==========================================
+// RELEASE 2: INTELLIGENT ASSISTANT CONTRACTS
+// ==========================================
 
 export interface VisualSearchRequest {
   mediaType: 'image' | 'video_frame' | 'camera';
@@ -111,9 +70,9 @@ export interface UseCaseComparisonResult {
   tradeoffsAr: { productId: string; advantages: string[]; limitations: string[] }[];
 }
 
-// ============================================================================
-// RELEASE 3 CONTRACTS (Differentiated Experience - Feature Flagged Off)
-// ============================================================================
+// ==========================================
+// RELEASE 3: DIFFERENTIATED EXPERIENCE SPEC
+// ==========================================
 
 export interface PersonalizedVideoConfig {
   productId: string;

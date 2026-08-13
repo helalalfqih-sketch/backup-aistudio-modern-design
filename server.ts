@@ -6,15 +6,32 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Health check endpoints for container probes
+app.get("/healthz", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+app.get("/api/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
 // Initialize Gemini Client
-const apiKey = process.env.GEMINI_API_KEY;
 let aiClient: GoogleGenAI | null = null;
-if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
-  aiClient = new GoogleGenAI({ apiKey });
+function getAIClient(): GoogleGenAI | null {
+  if (!aiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
+      try {
+        aiClient = new GoogleGenAI({ apiKey });
+      } catch (err) {
+        console.warn("Failed to initialize GoogleGenAI client:", err);
+      }
+    }
+  }
+  return aiClient;
 }
 
 // AI Search Endpoint
@@ -26,7 +43,8 @@ app.post("/api/ai-search", async (req, res) => {
       return res.status(400).json({ error: "الرجاء إدخال نص للبحث" });
     }
 
-    if (!aiClient) {
+    const client = getAIClient();
+    if (!client) {
       // Return smart keyword fallback if API key is not configured
       return res.json({
         aiSummary: `بحث إندكس الذكي: جاري عرض نتائج مخصصة للاستعلام "${query}".`,
@@ -40,17 +58,27 @@ app.post("/api/ai-search", async (req, res) => {
 
 لديك قائمة منتجات المتجر التالية بالصيغة JSON:
 ${JSON.stringify(
-  (products || []).map((p: any) => ({
-    id: p.id,
-    name: p.name,
-    subtitle: p.subtitle,
-    description: p.description,
-    category: p.category,
-    priceYER: p.priceYER,
-    specs: p.specs,
-  })),
+  (products || []).map(
+    (p: {
+      id?: unknown;
+      name?: unknown;
+      subtitle?: unknown;
+      description?: unknown;
+      category?: unknown;
+      priceYER?: unknown;
+      specs?: unknown;
+    }) => ({
+      id: p.id,
+      name: p.name,
+      subtitle: p.subtitle,
+      description: p.description,
+      category: p.category,
+      priceYER: p.priceYER,
+      specs: p.specs,
+    }),
+  ),
   null,
-  2
+  2,
 )}
 
 بناءً على طلب العميل: "${query}"
@@ -62,7 +90,7 @@ ${JSON.stringify(
   "recommendedKeywords": ["الكلمة المفتاحية 1", "الكلمة المفتاحية 2"]
 }`;
 
-    const response = await aiClient.models.generateContent({
+    const response = await client.models.generateContent({
       model: "gemini-2.5-flash",
       contents: systemPrompt,
       config: {
@@ -74,12 +102,102 @@ ${JSON.stringify(
     const parsedData = JSON.parse(responseText);
 
     return res.json(parsedData);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("AI Search Error:", error);
     return res.status(500).json({
       error: "حدث خطأ أثناء المعالجة بواسطة الذكاء الاصطناعي",
-      aiSummary: "نعتذر، تعذر الاتصال بمحرك الذكاء الاصطناعي حالياً. سنعرض النتائج بالطريقة المباشرة.",
+      aiSummary:
+        "نعتذر، تعذر الاتصال بمحرك الذكاء الاصطناعي حالياً. سنعرض النتائج بالطريقة المباشرة.",
     });
+  }
+});
+
+// Orders Endpoint
+app.post("/api/orders", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const {
+      items,
+      customer,
+      customerName,
+      customerPhone,
+      customerAddress,
+      customerEmail,
+      notes,
+      couponCode,
+      paymentProvider,
+      idempotencyKey,
+    } = req.body || {};
+
+    const name = customerName || customer?.name || customer?.customerName || req.body?.name;
+    const phone = customerPhone || customer?.phone || customer?.customerPhone || req.body?.phone;
+    const address =
+      customerAddress || customer?.address || customer?.customerAddress || req.body?.address;
+    const email = customerEmail || customer?.email || customer?.customerEmail || req.body?.email;
+    const orderNotes = notes || customer?.notes || req.body?.deliveryInstruction;
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: "قائمة المنتجات مطلوبة" });
+    }
+
+    // Build payload without price, total, or user_id from client
+    const payload = {
+      items: items.map((it: Record<string, unknown>) => {
+        const prodObj = typeof it.product === "object" && it.product ? (it.product as any) : null;
+        const pId = String(
+          it.productId ||
+          it.id ||
+          it.product_id ||
+          prodObj?.id ||
+          it.productName ||
+          ""
+        );
+        return {
+          productId: pId,
+          quantity: Number(it.quantity || 1),
+        };
+      }),
+      customerName: String(name || "").trim(),
+      customerPhone: String(phone || "").trim(),
+      customerAddress: String(address || "").trim(),
+      customerEmail: email ? String(email).trim() : undefined,
+      notes: orderNotes ? String(orderNotes).trim() : undefined,
+      couponCode: couponCode ? String(couponCode).trim() : undefined,
+      paymentProvider: paymentProvider || req.body?.paymentMethod
+        ? String(paymentProvider || req.body?.paymentMethod).trim()
+        : undefined,
+      idempotencyKey: idempotencyKey
+        ? String(idempotencyKey).trim()
+        : undefined,
+    };
+
+    const { createOrderService } = await import(
+      "./src/services/order-creation.service"
+    );
+
+    const result = await createOrderService(payload, {
+      authHeader,
+      req,
+    });
+
+    return res.json({
+      orderId: result.orderId,
+      total: result.total,
+      currency: result.currency,
+      itemsCount: result.itemsCount,
+    });
+  } catch (error: unknown) {
+    console.error("Error creating order:", error);
+    const errObj = error as {
+      status?: number;
+      statusCode?: number;
+      response?: { status?: number };
+      message?: string;
+    } | null;
+    const status =
+      errObj?.status || errObj?.statusCode || errObj?.response?.status || 500;
+    const message = errObj?.message || "حدث خطأ أثناء إنشاء الطلب";
+    return res.status(status).json({ error: message });
   }
 });
 
@@ -95,7 +213,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+    app.use((req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
@@ -105,4 +223,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Fatal: Failed to start server:", err);
+  process.exit(1);
+});
